@@ -5,7 +5,7 @@
 /**
  * Prompt template identifier
  */
-export type PromptId = 'code-diagnose';
+export type PromptId = 'code-diagnose' | 'kp-author';
 
 /**
  * Snippet identifier — no fixed catalog anymore (the OpenMAIC-era snippets

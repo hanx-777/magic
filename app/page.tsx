@@ -1,23 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { useI18n } from '@/lib/hooks/use-i18n';
+import Link from 'next/link';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import { Settings } from 'lucide-react';
 import { SettingsDialog } from '@/components/settings';
 
 /**
- * Placeholder home page.
- *
- * OpenMAIC's original home page (topic/PDF -> generate a multi-agent
- * classroom) has no role in MAGIC's product: a unified student
- * knowledge-point page (learn) and a teacher authoring workspace (teach).
- * Those routes and the real information architecture land in Phase 4-6;
- * this stub only keeps the app buildable in between.
+ * Minimal home page — links to the two parts of the product. The real
+ * information architecture and visual design land in Phase 6; this only
+ * makes /learn and /teach reachable without memorizing the URL.
  */
 export default function Home() {
-  const { t } = useI18n();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
@@ -29,9 +24,14 @@ export default function Home() {
         </Button>
       </div>
       <h1 className="text-2xl font-semibold">MAGIC</h1>
-      <p className="max-w-md text-sm text-muted-foreground">
-        {t('common.powered_by') || 'Student learning and teacher authoring routes are coming soon.'}
-      </p>
+      <div className="flex gap-3">
+        <Link href="/learn">
+          <Button>学生端：知识点学习</Button>
+        </Link>
+        <Link href="/teach">
+          <Button variant="outline">教师端：备课助手</Button>
+        </Link>
+      </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );

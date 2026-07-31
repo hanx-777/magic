@@ -25,4 +25,5 @@ export {
 // Prompt IDs constant
 export const PROMPT_IDS = {
   CODE_DIAGNOSE: 'code-diagnose',
+  KP_AUTHOR: 'kp-author',
 } as const satisfies Record<string, PromptId>;

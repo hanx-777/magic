@@ -20,9 +20,9 @@ const inter = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'OpenMAIC',
+  title: 'MAGIC',
   description:
-    'The open-source AI interactive classroom. Upload a PDF to instantly generate an immersive, multi-agent learning experience.',
+    'A verifiable programming learning platform for data structures & algorithms: every submission is really executed, every error is attributed to a knowledge point, every learning path is driven by real performance.',
 };
 
 export default function RootLayout({

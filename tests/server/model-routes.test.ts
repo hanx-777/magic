@@ -122,6 +122,6 @@ describe('model-routes', () => {
 
   it('exposes the routable stage registry', async () => {
     const { LLM_STAGES } = await import('@/lib/server/model-routes');
-    expect(LLM_STAGES).toEqual(['code-diagnose']);
+    expect(LLM_STAGES).toEqual(['code-diagnose', 'kp-author']);
   });
 });

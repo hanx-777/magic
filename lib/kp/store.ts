@@ -12,10 +12,10 @@ const log = createLogger('KnowledgePointStore');
  * publishing IS the content — git-diffable, human-reviewable, and the
  * teacher-publish / student-read paths share one file with no sync step.
  *
- * Known limitation: writes (lib/kp/store.ts's future publish path, Phase 5)
- * need a writable filesystem, which a serverless/Vercel deployment does not
- * provide. Reads work anywhere. A database-backed implementation of the same
- * interface is a drop-in replacement if that becomes necessary.
+ * Known limitation: publishKnowledgePoint() needs a writable filesystem,
+ * which a serverless/Vercel deployment does not provide. Reads work
+ * anywhere. A database-backed implementation of the same interface is a
+ * drop-in replacement if that becomes necessary.
  */
 function contentDir(): string {
   return path.join(process.cwd(), 'content', 'knowledge-points');
@@ -67,4 +67,20 @@ export async function listPublishedKnowledgePoints(): Promise<KnowledgePoint[]> 
     if (kp && kp.status === 'published') points.push(kp);
   }
   return points.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Write a knowledge point to content/knowledge-points/<id>.json, always as
+ * `status: 'published'` — this store has no separate draft-file concept;
+ * the teacher workspace (app/teach) holds an unpublished draft in browser
+ * state only, and this is the single write path that makes it real.
+ */
+export async function publishKnowledgePoint(kp: KnowledgePoint): Promise<void> {
+  const published: KnowledgePoint = { ...kp, status: 'published' };
+  await fs.mkdir(contentDir(), { recursive: true });
+  await fs.writeFile(
+    path.join(contentDir(), `${kp.id}.json`),
+    JSON.stringify(published, null, 2) + '\n',
+    'utf-8',
+  );
 }

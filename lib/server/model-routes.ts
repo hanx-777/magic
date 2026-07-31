@@ -99,7 +99,7 @@ function parseThinking(key: string, raw: unknown): ThinkingConfig | undefined {
  * Stages that can be independently routed to a model. Each value is a valid
  * `MODEL_ROUTES` key; the base entries also mirror a `callLLM` source label.
  */
-export const LLM_STAGES = ['code-diagnose'] as const;
+export const LLM_STAGES = ['code-diagnose', 'kp-author'] as const;
 
 export type LlmStage = (typeof LLM_STAGES)[number];
 
