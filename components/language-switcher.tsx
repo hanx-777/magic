@@ -43,8 +43,7 @@ export function LanguageSwitcher({ onOpen }: LanguageSwitcherProps) {
             onSelect={() => setLocale(l.code)}
             className={cn(
               'cursor-pointer',
-              locale === l.code &&
-                'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
+              locale === l.code && 'bg-primary/10 text-primary',
             )}
           >
             {l.label}

@@ -57,73 +57,86 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
+/*
+ * Warm, Claude-inspired theme (Phase 6).
+ *
+ * Direction, not pixel-perfect spec: this session had no working browser
+ * tool to screenshot the real claude.ai UI against (the extension was
+ * declined, and WebFetch both 403s on claude.ai and strips CSS even when
+ * it succeeds — it converts to markdown). These values are built from
+ * established knowledge of Claude's actual design language — warm ivory
+ * background, a muted terracotta/clay accent used sparingly, warm neutral
+ * grays rather than cool blue-grays — not from stereotypes of "AI product
+ * design" or Apple's cooler, colder palette. Revisit with a live
+ * screenshot comparison if that becomes available.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #722ed1;
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: oklch(0.985 0.006 85);
+  --foreground: oklch(0.27 0.02 50);
+  --card: oklch(0.995 0.004 85);
+  --card-foreground: oklch(0.27 0.02 50);
+  --popover: oklch(0.995 0.004 85);
+  --popover-foreground: oklch(0.27 0.02 50);
+  --primary: oklch(0.58 0.13 40);
+  --primary-foreground: oklch(0.99 0.005 85);
+  --secondary: oklch(0.955 0.008 75);
+  --secondary-foreground: oklch(0.32 0.02 50);
+  --muted: oklch(0.955 0.008 75);
+  --muted-foreground: oklch(0.53 0.02 55);
+  --accent: oklch(0.94 0.014 55);
+  --accent-foreground: oklch(0.32 0.02 50);
+  --destructive: oklch(0.58 0.2 27);
+  --border: oklch(0.9 0.01 65);
+  --input: oklch(0.9 0.01 65);
+  --ring: oklch(0.72 0.07 45);
   --chart-1: oklch(0.809 0.105 251.813);
   --chart-2: oklch(0.623 0.214 259.815);
   --chart-3: oklch(0.546 0.245 262.881);
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.97 0.008 80);
+  --sidebar-foreground: oklch(0.27 0.02 50);
+  --sidebar-primary: oklch(0.58 0.13 40);
+  --sidebar-primary-foreground: oklch(0.99 0.005 85);
+  --sidebar-accent: oklch(0.94 0.014 55);
+  --sidebar-accent-foreground: oklch(0.32 0.02 50);
+  --sidebar-border: oklch(0.9 0.01 65);
+  --sidebar-ring: oklch(0.72 0.07 45);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: #8b47ea;
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.371 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --background: oklch(0.2 0.012 55);
+  --foreground: oklch(0.93 0.008 75);
+  --card: oklch(0.24 0.013 55);
+  --card-foreground: oklch(0.93 0.008 75);
+  --popover: oklch(0.24 0.013 55);
+  --popover-foreground: oklch(0.93 0.008 75);
+  --primary: oklch(0.68 0.13 42);
+  --primary-foreground: oklch(0.18 0.012 50);
+  --secondary: oklch(0.29 0.014 55);
+  --secondary-foreground: oklch(0.93 0.008 75);
+  --muted: oklch(0.29 0.014 55);
+  --muted-foreground: oklch(0.68 0.018 65);
+  --accent: oklch(0.32 0.016 55);
+  --accent-foreground: oklch(0.93 0.008 75);
+  --destructive: oklch(0.65 0.19 25);
+  --border: oklch(1 0.012 60 / 12%);
+  --input: oklch(1 0.012 60 / 15%);
+  --ring: oklch(0.6 0.08 45);
   --chart-1: oklch(0.809 0.105 251.813);
   --chart-2: oklch(0.623 0.214 259.815);
   --chart-3: oklch(0.546 0.245 262.881);
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.22 0.012 55);
+  --sidebar-foreground: oklch(0.93 0.008 75);
+  --sidebar-primary: oklch(0.68 0.13 42);
+  --sidebar-primary-foreground: oklch(0.18 0.012 50);
+  --sidebar-accent: oklch(0.29 0.014 55);
+  --sidebar-accent-foreground: oklch(0.93 0.008 75);
+  --sidebar-border: oklch(1 0.012 60 / 12%);
+  --sidebar-ring: oklch(0.6 0.08 45);
 }
 
 @layer base {
@@ -567,4 +580,50 @@ body[data-maic-editor='true'] .editable-element-text li,
     color: var(--muted-foreground);
     -webkit-text-fill-color: var(--muted-foreground);
   }
+}
+
+/* Knowledge-point markdown typography (Phase 6). Restrained heading weight,
+   loose paragraph line-height — avoids the cramped, dashboard-dense look
+   Tailwind's preflight defaults produce for raw markdown. Scoped to
+   `.kp-markdown` rather than a global `prose` reset so it only touches
+   explanation content, not the rest of the app. */
+.kp-markdown :where(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 1.1em;
+  margin-bottom: 0.4em;
+}
+.kp-markdown :where(h1, h2, h3, h4):first-child {
+  margin-top: 0;
+}
+.kp-markdown :where(p) {
+  line-height: 1.75;
+  margin: 0.6em 0;
+}
+.kp-markdown :where(ul, ol) {
+  padding-left: 1.4em;
+  margin: 0.5em 0;
+  line-height: 1.7;
+}
+.kp-markdown :where(ul) {
+  list-style: disc;
+}
+.kp-markdown :where(ol) {
+  list-style: decimal;
+}
+.kp-markdown :where(code) {
+  background: var(--muted);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+.kp-markdown :where(pre) {
+  background: var(--muted);
+  border-radius: var(--radius-md);
+  padding: 0.75em 1em;
+  overflow-x: auto;
+}
+.kp-markdown :where(pre code) {
+  background: transparent;
+  padding: 0;
 }

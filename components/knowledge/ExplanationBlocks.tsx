@@ -18,7 +18,7 @@ export function ExplanationBlocks({ blocks }: { blocks: ExplanationBlock[] }) {
       {blocks.map((block) => {
         if (block.kind === 'prose') {
           return (
-            <div key={block.id} id={`kp-${block.id}`} className="prose prose-sm max-w-none dark:prose-invert">
+            <div key={block.id} id={`kp-${block.id}`} className="kp-markdown">
               <Streamdown>{block.markdown}</Streamdown>
             </div>
           );
@@ -27,7 +27,7 @@ export function ExplanationBlocks({ blocks }: { blocks: ExplanationBlock[] }) {
           return (
             <div key={block.id} id={`kp-${block.id}`} className="rounded-lg border bg-card/50 p-4">
               <p className="mb-2 text-sm font-medium">{block.title}</p>
-              <div className="prose prose-sm max-w-none dark:prose-invert">
+              <div className="kp-markdown">
                 <Streamdown>{block.markdown}</Streamdown>
               </div>
             </div>
@@ -41,7 +41,7 @@ export function ExplanationBlocks({ blocks }: { blocks: ExplanationBlock[] }) {
             className={cn('flex gap-2.5 rounded-lg border p-3', className)}
           >
             <Icon className="h-4 w-4 shrink-0 translate-y-0.5" />
-            <div className="prose prose-sm max-w-none dark:prose-invert">
+            <div className="kp-markdown">
               <Streamdown>{block.markdown}</Streamdown>
             </div>
           </div>
