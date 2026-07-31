@@ -11,12 +11,11 @@
  * (mode/effort/level/enabled/budgetTokens/excludeReasoningOutput) — normalized
  * per the model's capability by callLLM. e.g.
  *
- *   DEFAULT_MODEL=openai:gpt-5.4-mini
- *   MODEL_ROUTES='{"scene-content":"openai:gpt-5.4","pbl-chat":{"model":"anthropic:claude-sonnet-4","thinking":{"enabled":false}},"pbl-v2-runtime":"deepseek:deepseek-v4-pro"}'
+ *   DEFAULT_MODEL=deepseek:deepseek-v4-pro
+ *   MODEL_ROUTES='{"code-diagnose":{"model":"deepseek:deepseek-v4-flash","thinking":{"enabled":false}}}'
  *
  * Only the *routable* stages below are valid keys — each is backed by a real
- * `resolveModel` call site. Downstream sub-calls (e.g. `pbl-generate`,
- * `chat-adapter-stream`) inherit their parent stage's resolved model.
+ * `resolveModel` call site.
  */
 
 import { createLogger } from '@/lib/logger';
@@ -99,37 +98,8 @@ function parseThinking(key: string, raw: unknown): ThinkingConfig | undefined {
 /**
  * Stages that can be independently routed to a model. Each value is a valid
  * `MODEL_ROUTES` key; the base entries also mirror a `callLLM` source label.
- *
- * `scene-content:<type>` are finer-grained composite keys: when a scene-content
- * request carries an `outline.type`, it routes via the composite key and falls
- * back to the base `scene-content` route (see getStageModel). Only the four
- * core scene types are routable; interactive widget sub-types are not split.
- *
- * `pbl-v2-runtime:<route>` keys follow the same composite fallback pattern:
- * a specific runtime endpoint can be routed independently, or inherit the base
- * `pbl-v2-runtime` model when no endpoint-specific route is configured.
  */
-export const LLM_STAGES = [
-  'scene-outlines-stream',
-  'scene-content',
-  'scene-content:slide',
-  'scene-content:quiz',
-  'scene-content:interactive',
-  'scene-content:pbl',
-  'scene-actions',
-  'agent-profiles',
-  'quiz-grade',
-  'pbl-chat',
-  'pbl-v2-runtime',
-  'pbl-v2-runtime:instructor',
-  'pbl-v2-runtime:open-task',
-  'pbl-v2-runtime:evaluate',
-  'pbl-v2-runtime:simulator',
-  'chat-adapter',
-  'generate-classroom',
-  'web-search-query-rewrite',
-  'maic-agent',
-] as const;
+export const LLM_STAGES = ['code-diagnose'] as const;
 
 export type LlmStage = (typeof LLM_STAGES)[number];
 
@@ -193,22 +163,10 @@ function loadRoutes(): Record<string, StageRoute> {
 /**
  * Resolve the configured model string for a stage, or `undefined` when the
  * stage is unset/unconfigured (callers fall back to `DEFAULT_MODEL`).
- *
- * Composite `a:b` stages resolve most-specific-first: the full key is tried,
- * then successively shorter prefixes (e.g. `scene-content:quiz` →
- * `scene-content`). Plain stages (no colon) are a single exact lookup.
  */
 export function getStageRoute(stage?: string): StageRoute | undefined {
   if (!stage) return undefined;
-  const routes = loadRoutes();
-  let key: string | undefined = stage;
-  while (key) {
-    const route = routes[key];
-    if (route) return route;
-    const lastColon = key.lastIndexOf(':');
-    key = lastColon > 0 ? key.slice(0, lastColon) : undefined;
-  }
-  return undefined;
+  return loadRoutes()[stage];
 }
 
 /** Convenience: the resolved model string for a stage (route's `model`). */

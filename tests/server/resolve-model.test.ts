@@ -43,58 +43,61 @@ describe('resolveModel — per-stage resolution order', () => {
 
   it('throws (no hardcoded fallback) when nothing is configured', async () => {
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    await expect(resolveModel({ stage: 'scene-content' })).rejects.toThrow(
+    await expect(resolveModel({ stage: 'code-diagnose' })).rejects.toThrow(
       /No model could be resolved/,
     );
   });
 
   it('uses DEFAULT_MODEL when no stage route matches', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
+    process.env.DEFAULT_MODEL = 'deepseek:deepseek-v4-pro';
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'scene-content' });
-    expect(r.modelString).toBe('openai:gpt-5.4-mini');
+    const r = await resolveModel({ stage: 'code-diagnose' });
+    expect(r.modelString).toBe('deepseek:deepseek-v4-pro');
   });
 
   it('uses the stage route over DEFAULT_MODEL', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'openai:gpt-5.4' });
+    process.env.DEFAULT_MODEL = 'deepseek:deepseek-v4-pro';
+    process.env.MODEL_ROUTES = JSON.stringify({ 'code-diagnose': 'openai:gpt-5.4' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'scene-content' });
+    const r = await resolveModel({ stage: 'code-diagnose' });
     expect(r.modelString).toBe('openai:gpt-5.4');
   });
 
-  it('uses DEFAULT_MODEL for stages not listed in MODEL_ROUTES', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'openai:gpt-5.4' });
+  it('uses DEFAULT_MODEL when the stage is not listed in MODEL_ROUTES', async () => {
+    process.env.DEFAULT_MODEL = 'deepseek:deepseek-v4-pro';
+    // MODEL_ROUTES is set but doesn't mention code-diagnose — still unrouted.
+    process.env.MODEL_ROUTES = JSON.stringify({});
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'quiz-grade' });
-    expect(r.modelString).toBe('openai:gpt-5.4-mini');
+    const r = await resolveModel({ stage: 'code-diagnose' });
+    expect(r.modelString).toBe('deepseek:deepseek-v4-pro');
   });
 
   it('lets a configured stage route win over an explicit modelString (x-model)', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'openai:gpt-5.4' });
+    process.env.DEFAULT_MODEL = 'deepseek:deepseek-v4-pro';
+    process.env.MODEL_ROUTES = JSON.stringify({ 'code-diagnose': 'openai:gpt-5.4' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
     const r = await resolveModel({
-      stage: 'scene-content',
+      stage: 'code-diagnose',
       modelString: 'anthropic:claude-sonnet-4',
     });
     expect(r.modelString).toBe('openai:gpt-5.4');
   });
 
   it('falls back to x-model for a stage that is not routed', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'openai:gpt-5.4' });
+    process.env.DEFAULT_MODEL = 'deepseek:deepseek-v4-pro';
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'quiz-grade', modelString: 'anthropic:claude-sonnet-4' });
+    const r = await resolveModel({
+      stage: 'code-diagnose',
+      modelString: 'anthropic:claude-sonnet-4',
+    });
     expect(r.modelString).toBe('anthropic:claude-sonnet-4');
   });
 
   it('drops client apiKey/baseUrl/providerType when a stage route overrides the client model', async () => {
-    process.env.MODEL_ROUTES = JSON.stringify({ 'pbl-chat': 'anthropic:claude-sonnet-4' });
+    process.env.MODEL_ROUTES = JSON.stringify({ 'code-diagnose': 'anthropic:claude-sonnet-4' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
     await resolveModel({
-      stage: 'pbl-chat',
+      stage: 'code-diagnose',
       modelString: 'openai:gpt-5.4-mini',
       apiKey: 'client-openai-key',
       baseUrl: 'https://client.example/v1',
@@ -111,10 +114,9 @@ describe('resolveModel — per-stage resolution order', () => {
   });
 
   it('keeps client apiKey/baseUrl/providerType for an unrouted stage (x-model honored)', async () => {
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'openai:gpt-5.4' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
     await resolveModel({
-      stage: 'quiz-grade',
+      stage: 'code-diagnose',
       modelString: 'openai:gpt-5.4-mini',
       apiKey: 'client-key',
       baseUrl: 'https://client.example/v1',
@@ -126,33 +128,11 @@ describe('resolveModel — per-stage resolution order', () => {
     expect(call.apiKey).toBe('client-key');
   });
 
-  it('uses a scene-content:<type> route over the base route and x-model', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({
-      'scene-content': 'openai:gpt-5.4-mini',
-      'scene-content:quiz': 'openai:gpt-5.4',
-    });
-    const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({
-      stage: 'scene-content:quiz',
-      modelString: 'anthropic:claude-sonnet-4',
-    });
-    expect(r.modelString).toBe('openai:gpt-5.4');
-  });
-
-  it('falls back to the base scene-content route for an unrouted type', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'openai:gpt-5.4' });
-    const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'scene-content:slide' });
-    expect(r.modelString).toBe('openai:gpt-5.4');
-  });
-
   it('resolves the stage route provider for cross-provider routing', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({ 'pbl-chat': 'anthropic:claude-sonnet-4' });
+    process.env.DEFAULT_MODEL = 'deepseek:deepseek-v4-pro';
+    process.env.MODEL_ROUTES = JSON.stringify({ 'code-diagnose': 'anthropic:claude-sonnet-4' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'pbl-chat' });
+    const r = await resolveModel({ stage: 'code-diagnose' });
     expect(r.modelString).toBe('anthropic:claude-sonnet-4');
     expect(r.providerId).toBe('anthropic');
     expect(r.modelId).toBe('claude-sonnet-4');
@@ -160,37 +140,36 @@ describe('resolveModel — per-stage resolution order', () => {
 
   it('route thinking wins over client thinking when the stage is routed', async () => {
     process.env.MODEL_ROUTES = JSON.stringify({
-      'pbl-chat': { model: 'anthropic:claude-sonnet-4', thinking: { effort: 'high' } },
+      'code-diagnose': { model: 'anthropic:claude-sonnet-4', thinking: { effort: 'high' } },
     });
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'pbl-chat', thinkingConfig: { effort: 'low' } });
+    const r = await resolveModel({ stage: 'code-diagnose', thinkingConfig: { effort: 'low' } });
     expect(r.thinkingConfig).toEqual({ effort: 'high' });
   });
 
   it('route can pass a full thinking config (enabled + budgetTokens)', async () => {
     process.env.MODEL_ROUTES = JSON.stringify({
-      'scene-content:interactive': {
+      'code-diagnose': {
         model: 'qwen:qwen3.7-plus',
         thinking: { enabled: true, budgetTokens: 8000 },
       },
     });
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'scene-content:interactive' });
+    const r = await resolveModel({ stage: 'code-diagnose' });
     expect(r.thinkingConfig).toEqual({ enabled: true, budgetTokens: 8000 });
   });
 
   it('routed-without-thinking drops client thinking (routed model uses its default)', async () => {
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'deepseek:deepseek-v4-pro' });
+    process.env.MODEL_ROUTES = JSON.stringify({ 'code-diagnose': 'deepseek:deepseek-v4-pro' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
-    const r = await resolveModel({ stage: 'scene-content', thinkingConfig: { effort: 'high' } });
+    const r = await resolveModel({ stage: 'code-diagnose', thinkingConfig: { effort: 'high' } });
     expect(r.thinkingConfig).toBeUndefined();
   });
 
   it('unrouted stage keeps the client thinking config', async () => {
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'deepseek:deepseek-v4-pro' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
     const r = await resolveModel({
-      stage: 'quiz-grade',
+      stage: 'code-diagnose',
       modelString: 'openai:gpt-5.4-mini',
       thinkingConfig: { effort: 'medium' },
     });
@@ -198,10 +177,10 @@ describe('resolveModel — per-stage resolution order', () => {
   });
 
   it('ignores stage routing entirely when no stage is passed', async () => {
-    process.env.DEFAULT_MODEL = 'openai:gpt-5.4-mini';
-    process.env.MODEL_ROUTES = JSON.stringify({ 'scene-content': 'openai:gpt-5.4' });
+    process.env.DEFAULT_MODEL = 'deepseek:deepseek-v4-pro';
+    process.env.MODEL_ROUTES = JSON.stringify({ 'code-diagnose': 'openai:gpt-5.4' });
     const { resolveModel } = await import('@/lib/server/resolve-model');
     const r = await resolveModel({});
-    expect(r.modelString).toBe('openai:gpt-5.4-mini');
+    expect(r.modelString).toBe('deepseek:deepseek-v4-pro');
   });
 });

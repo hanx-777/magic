@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import type { CodeConfig } from '@/lib/types/widgets';
 import { PyodideJudgeRunner, type CaseReport, type JudgeReport } from '@/lib/code-judge/runner';
+import { diagnoseFailure, type DiagnosisResult } from '@/lib/code-judge/diagnose';
 
 const VERDICT_LABEL: Record<CaseReport['verdict'], string> = {
   AC: 'Accepted',
@@ -31,6 +32,8 @@ export function PyodideRunner({ exercise, onResult }: PyodideRunnerProps) {
   const [code, setCode] = useState(exercise.starterCode);
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<JudgeReport | null>(null);
+  const [diagnosis, setDiagnosis] = useState<DiagnosisResult | null>(null);
+  const [diagnosing, setDiagnosing] = useState(false);
   const [visibleHints, setVisibleHints] = useState(0);
   const runnerRef = useRef<PyodideJudgeRunner | null>(null);
 
@@ -47,14 +50,25 @@ export function PyodideRunner({ exercise, onResult }: PyodideRunnerProps) {
     const runner = runnerRef.current;
     if (!runner || running) return;
     setRunning(true);
+    setDiagnosis(null);
     try {
       const result = await runner.runJudge(code, exercise.testCases);
       setReport(result);
       onResult?.(result, code);
+
+      // Diagnosis is advisory and best-effort: the judge result above is
+      // already rendered and authoritative, so a slow/failed diagnosis call
+      // must never block or replace it — only add to it if it succeeds.
+      if (result.verdict !== 'AC') {
+        setDiagnosing(true);
+        diagnoseFailure(exercise, code, result)
+          .then(setDiagnosis)
+          .finally(() => setDiagnosing(false));
+      }
     } finally {
       setRunning(false);
     }
-  }, [code, exercise.testCases, onResult, running]);
+  }, [code, exercise, onResult, running]);
 
   const handleTab = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== 'Tab') return;
@@ -97,6 +111,25 @@ export function PyodideRunner({ exercise, onResult }: PyodideRunnerProps) {
           {report.cases.map((c, i) => (
             <CaseRow key={c.caseId} index={i} result={c} />
           ))}
+        </div>
+      )}
+
+      {report && report.verdict !== 'AC' && (diagnosing || diagnosis) && (
+        <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+          {diagnosing && <p className="text-muted-foreground">正在分析错因…</p>}
+          {diagnosis && (
+            <div className="flex flex-col gap-1.5">
+              <p>
+                <span className="font-medium">可能原因：</span>
+                {diagnosis.likelyCause}
+              </p>
+              <p>
+                <span className="font-medium">提示：</span>
+                {diagnosis.hint}
+              </p>
+              <p className="text-xs text-muted-foreground">关联知识点：{diagnosis.knowledgePoint}</p>
+            </div>
+          )}
         </div>
       )}
 

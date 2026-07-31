@@ -8,6 +8,7 @@ export type CaseVerdict = 'AC' | 'WA' | 'RE' | 'TLE';
 
 export interface CaseReport {
   caseId: string;
+  description?: string;
   verdict: CaseVerdict;
   /** Omitted for hidden cases so the UI never leaks their actual output. */
   actualOutput?: string;
@@ -125,16 +126,16 @@ export class PyodideJudgeRunner {
     timeoutMs: number,
   ): Promise<CaseReport> {
     const isHidden = testCase.isHidden ?? false;
+    const base = {
+      caseId: testCase.id,
+      description: testCase.description,
+      expectedOutput: testCase.expected,
+      isHidden,
+    };
 
     const ready = await this.ensureReady();
     if (ready === 'failed') {
-      return {
-        caseId: testCase.id,
-        verdict: 'RE',
-        expectedOutput: testCase.expected,
-        errorMessage: 'Python 运行环境初始化失败，请重试。',
-        isHidden,
-      };
+      return { ...base, verdict: 'RE', errorMessage: 'Python 运行环境初始化失败，请重试。' };
     }
 
     const response = await this.send(
@@ -143,16 +144,10 @@ export class PyodideJudgeRunner {
     );
 
     if (response === 'timeout') {
-      return { caseId: testCase.id, verdict: 'TLE', expectedOutput: testCase.expected, isHidden };
+      return { ...base, verdict: 'TLE' };
     }
     if (response.type === 'fatal-error') {
-      return {
-        caseId: testCase.id,
-        verdict: 'RE',
-        expectedOutput: testCase.expected,
-        errorMessage: response.message,
-        isHidden,
-      };
+      return { ...base, verdict: 'RE', errorMessage: response.message };
     }
     if (response.type !== 'case-result') {
       // A 'run-case' request only ever gets 'case-result' or 'fatal-error'
@@ -161,23 +156,15 @@ export class PyodideJudgeRunner {
     }
     if (response.errorMessage) {
       return {
-        caseId: testCase.id,
+        ...base,
         verdict: 'RE',
-        expectedOutput: testCase.expected,
         actualOutput: isHidden ? undefined : response.stdout,
         errorMessage: isHidden ? undefined : response.errorMessage,
         errorType: response.errorType ?? undefined,
-        isHidden,
       };
     }
     const pass = outputsMatch(response.stdout, testCase.expected);
-    return {
-      caseId: testCase.id,
-      verdict: pass ? 'AC' : 'WA',
-      expectedOutput: testCase.expected,
-      actualOutput: isHidden ? undefined : response.stdout,
-      isHidden,
-    };
+    return { ...base, verdict: pass ? 'AC' : 'WA', actualOutput: isHidden ? undefined : response.stdout };
   }
 
   /** Runs every case (does not short-circuit on the first failure) so the
