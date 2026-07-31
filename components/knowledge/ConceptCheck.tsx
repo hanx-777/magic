@@ -1,0 +1,101 @@
+'use client';
+
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
+import { gradeChoiceQuestions, toArray, type QuestionResult } from '@/lib/quiz/grading';
+import type { ConceptCheckQuestion } from '@/lib/kp/types';
+
+/**
+ * A concept check is a few single/multiple-choice questions graded
+ * instantly and deterministically by lib/quiz/grading.ts — no LLM call, no
+ * short_answer support (that would need one), no persistence beyond this
+ * component's own state (a page reload resets it, which is an acceptable
+ * MVP tradeoff — the full event-sourced quiz-attempt runtime this replaced
+ * was built for a very different, higher-stakes assessment product).
+ */
+export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] }) {
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const [results, setResults] = useState<QuestionResult[] | null>(null);
+
+  const allAnswered = questions.every((q) => toArray(answers[q.id]).length > 0);
+
+  const handleSelect = (question: ConceptCheckQuestion, value: string) => {
+    if (results) return; // locked after submit
+    setAnswers((prev) => {
+      if (question.type === 'single') return { ...prev, [question.id]: value };
+      const current = toArray(prev[question.id]);
+      const next = current.includes(value)
+        ? current.filter((v) => v !== value)
+        : [...current, value];
+      return { ...prev, [question.id]: next };
+    });
+  };
+
+  const handleSubmit = () => {
+    setResults(gradeChoiceQuestions(questions, answers));
+  };
+
+  const resultFor = (id: string) => results?.find((r) => r.questionId === id);
+
+  return (
+    <div className="flex flex-col gap-5" id="kp-check">
+      {questions.map((q, qi) => {
+        const result = resultFor(q.id);
+        const selected = toArray(answers[q.id]);
+        return (
+          <div key={q.id} className="flex flex-col gap-2">
+            <p className="text-sm font-medium">
+              {qi + 1}. {q.question}
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {(q.options ?? []).map((opt) => {
+                const isSelected = selected.includes(opt.value);
+                const isCorrectOption = q.answer?.includes(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={!!results}
+                    onClick={() => handleSelect(q, opt.value)}
+                    className={cn(
+                      'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors',
+                      isSelected ? 'border-primary/50 bg-primary/5' : 'border-border hover:bg-muted/50',
+                      result && isCorrectOption && 'border-emerald-600/50 bg-emerald-600/5',
+                      result && isSelected && !isCorrectOption && 'border-red-600/50 bg-red-600/5',
+                    )}
+                  >
+                    {q.type === 'multiple' ? (
+                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                    ) : (
+                      <span
+                        className={cn(
+                          'h-3.5 w-3.5 shrink-0 rounded-full border',
+                          isSelected ? 'border-primary bg-primary' : 'border-muted-foreground',
+                        )}
+                      />
+                    )}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {result && (
+              <p className={cn('text-xs', result.correct ? 'text-emerald-600' : 'text-red-600')}>
+                {result.correct ? '回答正确' : '回答有误'}
+                {q.analysis ? ` — ${q.analysis}` : ''}
+              </p>
+            )}
+          </div>
+        );
+      })}
+
+      {!results && (
+        <Button size="sm" className="self-start" disabled={!allAnswered} onClick={handleSubmit}>
+          提交
+        </Button>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "id": "two-stack-queue",
+  "title": "两个栈实现队列",
+  "module": "栈与队列",
+  "difficulty": 2,
+  "prerequisites": [],
+  "status": "published",
+  "explanation": [
+    {
+      "kind": "prose",
+      "id": "intro",
+      "markdown": "栈（Stack）是后进先出（LIFO）的结构，队列（Queue）是先进先出（FIFO）的结构。单独一个栈无法直接表现出先进先出的顺序——但用**两个栈**配合，可以把\"后进先出\"反转成\"先进先出\"。\n\n核心思路：一个栈（`stack_in`）只负责接收新 push 进来的元素；另一个栈（`stack_out`）只负责被 pop/peek 读取。当 `stack_out` 为空时，把 `stack_in` 中的元素**全部**弹出并依次压入 `stack_out`——这一步会让顺序反转一次，原本栈底（最早 push 的元素）变成 `stack_out` 的栈顶，从而下一次 pop 就能取到最早入队的元素。"
+    },
+    {
+      "kind": "example",
+      "id": "walkthrough",
+      "title": "手动模拟一遍",
+      "markdown": "依次执行 `push(1)`、`push(2)`、`pop()`、`push(3)`、`pop()`、`pop()`：\n\n1. `push(1)` → `stack_in = [1]`\n2. `push(2)` → `stack_in = [1, 2]`\n3. `pop()` → `stack_out` 为空，先倒栈：把 `stack_in` 弹出压入 `stack_out`，得到 `stack_out = [2, 1]`（1 在栈顶），`stack_in = []`；再从 `stack_out` 弹出栈顶 `1`。返回 `1`。\n4. `push(3)` → `stack_in = [3]`（`stack_out` 此时是 `[2]`，不受影响）\n5. `pop()` → `stack_out` 不为空（还有 `[2]`），**不倒栈**，直接弹出 `2`。返回 `2`。\n6. `pop()` → `stack_out` 现在为空，倒栈：把 `stack_in` 的 `[3]` 弹出压入 `stack_out`，得到 `[3]`；弹出 `3`。返回 `3`。\n\n结果 `1, 2, 3`，与 push 的顺序完全一致——先进先出。"
+    },
+    {
+      "kind": "callout",
+      "id": "misconception-warning",
+      "tone": "warning",
+      "markdown": "**常见误区**：如果每次 pop 都无条件把 `stack_in` 倒进 `stack_out`（哪怕 `stack_out` 还有元素），就会把还没出队的旧元素埋到新元素下面，破坏先进先出的顺序。**只有当 `stack_out` 为空时才需要倒栈**。"
+    }
+  ],
+  "visual": {
+    "type": "diagram",
+    "diagramType": "flowchart",
+    "description": "push 和 pop 两条操作路径，以及倒栈时机的判断逻辑",
+    "nodes": [
+      { "id": "push", "label": "push(x)", "type": "start" },
+      { "id": "append_in", "label": "追加到 stack_in 栈顶" },
+      { "id": "pop", "label": "pop() / peek()", "type": "start" },
+      { "id": "check_empty", "label": "stack_out 为空？", "type": "decision" },
+      { "id": "transfer", "label": "把 stack_in 全部弹出，依次压入 stack_out" },
+      { "id": "pop_out", "label": "从 stack_out 弹出/查看栈顶", "type": "end" }
+    ],
+    "edges": [
+      { "id": "e1", "from": "push", "to": "append_in" },
+      { "id": "e2", "from": "pop", "to": "check_empty" },
+      { "id": "e3", "from": "check_empty", "to": "transfer", "label": "是" },
+      { "id": "e4", "from": "check_empty", "to": "pop_out", "label": "否" },
+      { "id": "e5", "from": "transfer", "to": "pop_out" }
+    ],
+    "revealOrder": ["push", "append_in", "pop", "check_empty", "transfer", "pop_out"]
+  },
+  "conceptCheck": [
+    {
+      "id": "q1",
+      "type": "single",
+      "question": "在两个栈实现队列的标准写法中，为什么只有当 stack_out 为空时才把 stack_in 的元素倒进 stack_out？",
+      "options": [
+        { "label": "只是为了减少函数调用次数，属于可选的性能优化，不做也不会出错", "value": "A" },
+        { "label": "如果 stack_out 不为空时也倒栈，会把新元素压到旧元素上面，导致后进的元素先出队，破坏先进先出的顺序", "value": "B" },
+        { "label": "Python 的列表 pop() 在栈非空时会报错", "value": "C" },
+        { "label": "这样可以保证栈的最大长度不超过某个固定值", "value": "D" }
+      ],
+      "answer": ["B"],
+      "analysis": "如果 stack_out 非空时仍然倒栈，会把 stack_in 中更新的元素压到 stack_out 还未出队的旧元素上方，导致新元素先被弹出，破坏队列先进先出的语义——这是正确性问题，不只是性能问题。"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "question": "关于这个实现的均摊（amortized）时间复杂度，下列说法正确的是？",
+      "options": [
+        { "label": "每次 push 和 pop 都是 O(n)", "value": "A" },
+        { "label": "均摊下，每个元素总共只会被压入和弹出各一次（一次进 stack_in、一次倒进 stack_out、一次弹出），因此均摊时间复杂度是 O(1)", "value": "B" },
+        { "label": "由于用了两个栈，时间复杂度一定是 O(2n)，与 O(n) 有本质区别", "value": "C" },
+        { "label": "无法确定，取决于具体编程语言的栈实现", "value": "D" }
+      ],
+      "answer": ["B"],
+      "analysis": "虽然某一次 pop 触发倒栈时是 O(n)，但每个元素一生只会被倒栈一次，均摊到每次操作上是 O(1)。"
+    }
+  ],
+  "exercise": {
+    "type": "code",
+    "language": "python",
+    "description": "用两个栈实现一个队列，支持 push（入队）、pop（出队）、peek（查看队首）、empty（判空）四个操作。",
+    "starterCode": "class MyQueue:\n    def __init__(self):\n        self.stack_in = []\n        self.stack_out = []\n\n    def push(self, x):\n        pass\n\n    def pop(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def empty(self):\n        pass\n",
+    "testCases": [
+      {
+        "id": "basic-order",
+        "description": "先进先出：push 两个元素，pop 出来的顺序应与 push 顺序一致",
+        "input": "q = MyQueue()\nq.push(1)\nq.push(2)\nprint(q.pop())\nprint(q.pop())\n",
+        "expected": "1\n2"
+      },
+      {
+        "id": "peek-does-not-remove",
+        "description": "peek 只查看不移除",
+        "input": "q = MyQueue()\nq.push(5)\nq.push(6)\nprint(q.peek())\nprint(q.pop())\nprint(q.peek())\n",
+        "expected": "5\n5\n6"
+      },
+      {
+        "id": "empty-check",
+        "description": "empty 在各阶段应正确反映队列状态",
+        "input": "q = MyQueue()\nprint(q.empty())\nq.push(10)\nprint(q.empty())\nq.pop()\nprint(q.empty())\n",
+        "expected": "True\nFalse\nTrue"
+      },
+      {
+        "id": "interleaved",
+        "description": "交替 push/pop 时仍需保持先进先出（覆盖\"倒栈\"边界情况）",
+        "isHidden": true,
+        "input": "q = MyQueue()\nq.push(1)\nq.push(2)\nprint(q.pop())\nq.push(3)\nprint(q.pop())\nprint(q.pop())\n",
+        "expected": "1\n2\n3"
+      }
+    ],
+    "hints": [
+      "用两个栈：一个只负责接收 push 的新元素，另一个只负责被 pop/peek 读取。",
+      "只有当\"输出栈\"为空时，才把\"输入栈\"里的元素全部倒过去——这样才能保证先进先出的顺序，而不是每次 pop 都倒栈。",
+      "pop 和 peek 可以共用同一段\"倒栈\"逻辑，避免重复代码：peek 负责倒栈并返回栈顶，pop 调用 peek 后再弹出。"
+    ],
+    "solution": "class MyQueue:\n    def __init__(self):\n        self.stack_in = []\n        self.stack_out = []\n\n    def push(self, x):\n        self.stack_in.append(x)\n\n    def _transfer_if_needed(self):\n        if not self.stack_out:\n            while self.stack_in:\n                self.stack_out.append(self.stack_in.pop())\n\n    def pop(self):\n        self._transfer_if_needed()\n        return self.stack_out.pop()\n\n    def peek(self):\n        self._transfer_if_needed()\n        return self.stack_out[-1]\n\n    def empty(self):\n        return not self.stack_in and not self.stack_out\n"
+  },
+  "teacherNotes": {
+    "misconceptions": [
+      {
+        "statement": "每次 pop 或 peek 都执行一次倒栈操作，把 stack_in 全部倒进 stack_out。",
+        "whyWrong": "如果 stack_out 非空时也执行倒栈，会把还没出队的旧元素埋到新元素下面，破坏先进先出的顺序；均摊复杂度也会退化。",
+        "correction": "只有当 stack_out 为空时才需要倒栈；stack_out 非空时直接从它弹出/查看栈顶即可。"
+      },
+      {
+        "statement": "认为用一个栈就能模拟队列。",
+        "whyWrong": "单个栈只能是后进先出，无法在均摊 O(1) 时间内实现先进先出的语义，必须借助第二个栈来\"反转\"一次顺序。",
+        "correction": "理解两个栈分别承担\"只进\"和\"只出\"的角色，通过一次性倒栈完成顺序反转。"
+      }
+    ],
+    "suggestions": [
+      "先让学生手动模拟 push(1) push(2) pop() push(3) pop() pop() 的完整栈状态变化，再让他们写代码。",
+      "强调 empty() 容易被忽略同时检查两个栈的边界情况，建议先写测试用例再写实现。"
+    ]
+  }
+}

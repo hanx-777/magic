@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { TWO_STACK_QUEUE_EXERCISE } from '../../lib/code-judge/fixtures/two-stack-queue';
+import twoStackQueue from '../../content/knowledge-points/two-stack-queue.json';
 
 /**
- * End-to-end coverage for the deterministic Pyodide code judge (Phase 2).
- * Exercises the real page (app/code-judge-spike), a real Pyodide-in-worker
- * execution, against the "两个栈实现队列" fixture — no mocked LLM/API calls
- * are involved; judging never depends on one.
+ * End-to-end coverage for the deterministic Pyodide code judge (Phase 2/4).
+ * Exercises the real page (app/learn/[kpId]), a real Pyodide-in-worker
+ * execution, against the published "两个栈实现队列" knowledge point — no
+ * mocked LLM/API calls are involved; judging never depends on one.
  */
 
-const SOLUTION = TWO_STACK_QUEUE_EXERCISE.solution;
+const SOLUTION = twoStackQueue.exercise.solution;
 
 const BUGGY_EMPTY = SOLUTION.replace('return not self.stack_in and not self.stack_out', 'return True');
 
@@ -26,7 +26,7 @@ async function runCode(page: import('@playwright/test').Page, code: string) {
 
 test.describe('code judge — two-stack-queue', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/code-judge-spike');
+    await page.goto('/learn/two-stack-queue');
   });
 
   test('correct solution is Accepted on every case, including the hidden one', async ({ page }) => {
