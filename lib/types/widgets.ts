@@ -1,39 +1,15 @@
 /**
- * Widget Configuration Types for Ultra Interaction Mode
+ * Widget Configuration Types for the student knowledge-point page.
+ *
+ * Trimmed from OpenMAIC's original six Ultra-Interaction widget types down to
+ * the two MAGIC's product actually uses: `diagram` (explanation visualization)
+ * and `code` (the programming exercise, judged deterministically — see
+ * lib/code-judge/).
  */
 
 // ==================== Base Types ====================
 
-export type WidgetType =
-  | 'simulation'
-  | 'diagram'
-  | 'code'
-  | 'game'
-  | 'visualization3d'
-  | 'procedural-skill';
-
-// ==================== Simulation Widget ====================
-
-export interface SimulationVariable {
-  name: string;
-  label: string;
-  min: number;
-  max: number;
-  default: number;
-  unit?: string;
-  step?: number;
-}
-
-export interface SimulationConfig {
-  type: 'simulation';
-  concept: string;
-  description: string;
-  variables: SimulationVariable[];
-  presets?: Array<{
-    name: string;
-    variables: Record<string, number>;
-  }>;
-}
+export type WidgetType = 'diagram' | 'code';
 
 // ==================== Diagram Widget ====================
 
@@ -63,6 +39,13 @@ export interface DiagramConfig {
 
 // ==================== Code Widget ====================
 
+/**
+ * `input` is a Python snippet executed after `starterCode`/the student's
+ * submission, in the same namespace — so it can call whatever
+ * functions/classes the submission defines (e.g. `q = Queue(); q.push(1);
+ * print(q.pop())`). `expected` is the exact stdout that snippet should
+ * produce. See lib/code-judge/runner.ts for the deterministic executor.
+ */
 export interface CodeTestCase {
   id: string;
   input: string;
@@ -73,7 +56,8 @@ export interface CodeTestCase {
 
 export interface CodeConfig {
   type: 'code';
-  language: 'python' | 'javascript' | 'typescript' | 'java' | 'cpp';
+  /** MVP judges Python only — lib/code-judge/runner.ts has no JS/TS/Java/C++ path. */
+  language: 'python';
   description: string;
   starterCode: string;
   testCases: CodeTestCase[];
@@ -81,132 +65,6 @@ export interface CodeConfig {
   solution: string;
 }
 
-// ==================== Game Widget ====================
-
-export interface GameQuestion {
-  id: string;
-  question: string;
-  type: 'single' | 'multiple';
-  options: string[];
-  correct: number | number[];
-  explanation?: string;
-  points?: number;
-}
-
-export interface GameConfig {
-  type: 'game';
-  gameType: 'quiz' | 'puzzle' | 'strategy' | 'card';
-  description: string;
-  questions?: GameQuestion[];
-  scoring: {
-    correctPoints: number;
-    speedBonus?: number;
-    comboMultiplier?: number;
-    penalty?: number;
-  };
-  achievements?: Array<{
-    id: string;
-    name: string;
-    description: string;
-    icon: string;
-    condition: string;
-  }>;
-}
-
-// ==================== 3D Visualization Widget ====================
-
-export interface Visualization3DObject {
-  id: string;
-  type: 'sphere' | 'box' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'custom';
-  name?: string;
-  position?: { x: number; y: number; z: number };
-  rotation?: { x: number; y: number; z: number };
-  scale?: number | { x: number; y: number; z: number };
-  material?: {
-    type: 'basic' | 'lambert' | 'phong' | 'standard' | 'emissive';
-    color?: string;
-    emissive?: string;
-    wireframe?: boolean;
-    transparent?: boolean;
-    opacity?: number;
-  };
-  // For animated objects
-  animation?: {
-    type: 'orbit' | 'rotate' | 'bounce' | 'pulse';
-    speed?: number;
-    axis?: 'x' | 'y' | 'z';
-  };
-  // For hierarchical objects
-  children?: Visualization3DObject[];
-}
-
-export interface Visualization3DInteraction {
-  type: 'orbit' | 'zoom' | 'pan' | 'slider' | 'button' | 'toggle';
-  target?: string; // Object ID or 'camera'
-  label?: string;
-  param?: string;
-  min?: number;
-  max?: number;
-  default?: number;
-  step?: number;
-}
-
-export interface Visualization3DConfig {
-  type: 'visualization3d';
-  visualizationType: 'molecular' | 'solar' | 'anatomy' | 'geometry' | 'physics' | 'custom';
-  description: string;
-  objects: Visualization3DObject[];
-  interactions?: Visualization3DInteraction[];
-  camera?: {
-    position?: { x: number; y: number; z: number };
-    target?: { x: number; y: number; z: number };
-    fov?: number;
-  };
-  lighting?: {
-    ambient?: { color?: string; intensity?: number };
-    directional?: Array<{
-      color?: string;
-      intensity?: number;
-      position?: { x: number; y: number; z: number };
-    }>;
-    point?: Array<{
-      color?: string;
-      intensity?: number;
-      position?: { x: number; y: number; z: number };
-    }>;
-  };
-  presets?: Array<{
-    name: string;
-    description?: string;
-    state: Record<string, unknown>;
-  }>;
-}
-
-// ==================== Procedural Skill Widget ====================
-
-export interface ProceduralSkillStep {
-  id: string;
-  title: string;
-  description: string;
-  tools?: string[];
-  successCriteria?: string[];
-}
-
-export interface ProceduralSkillConfig {
-  type: 'procedural-skill';
-  task: string;
-  description: string;
-  tools?: string[];
-  steps: ProceduralSkillStep[];
-  successCriteria?: string[];
-}
-
 // ==================== Union Types ====================
 
-export type WidgetConfig =
-  | SimulationConfig
-  | DiagramConfig
-  | CodeConfig
-  | GameConfig
-  | Visualization3DConfig
-  | ProceduralSkillConfig;
+export type WidgetConfig = DiagramConfig | CodeConfig;

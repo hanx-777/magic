@@ -23,6 +23,7 @@ public/vendor/
 .DS_Store
 *.pem
 .vercel
+.claude/
 
 # Logs
 npm-debug.log*
