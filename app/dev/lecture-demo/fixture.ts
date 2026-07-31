@@ -172,4 +172,39 @@ export const fixtureScenes: LectureScene[] = [
       { id: 'b7', type: 'wb_close' },
     ],
   },
+  {
+    id: 'scene-3',
+    stageId: 'lecture-demo',
+    title: 'Ultra Interaction 验证（simulation）',
+    order: 2,
+    type: 'interactive',
+    content: {
+      type: 'interactive',
+      widgetType: 'simulation',
+      html: `<!DOCTYPE html>
+<html><head><meta charset="utf-8" /></head>
+<body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;background:#fdfaf5;">
+  <div id="box" style="width:200px;height:120px;border:4px solid #8a5a44;border-radius:8px;display:flex;align-items:center;justify-content:center;transition:border-color 0.2s, transform 0.2s;">
+    <span id="label">等待 widget_highlight…</span>
+  </div>
+  <script>
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || !d.type) return;
+      if (d.type === 'HIGHLIGHT_ELEMENT') {
+        var box = document.getElementById('box');
+        var label = document.getElementById('label');
+        box.style.borderColor = '#c96a43';
+        box.style.transform = 'scale(1.05)';
+        label.textContent = d.content || ('highlighted: ' + d.target);
+      }
+    });
+  </script>
+</body></html>`,
+    },
+    actions: [
+      { id: 'c1', type: 'speech', text: '这是一个 Ultra Interaction 小组件，用来验证 widget_highlight 动作能通过 postMessage 触发。' },
+      { id: 'c2', type: 'widget_highlight', target: '#box', content: '收到 widget_highlight！' },
+    ],
+  },
 ];

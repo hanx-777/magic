@@ -7,10 +7,10 @@
  * live-chat escape hatch removed — this project has neither.
  */
 
-import type { Scene, SlideContent, Action } from '@openmaic/dsl';
-import { LectureActionEngine, type LectureActionHost } from './action-engine';
+import { LectureActionEngine, type LectureActionHost, type WidgetMessageCallback } from './action-engine';
+import type { LectureScene } from './types';
 
-export type LectureScene = Scene<Action, SlideContent>;
+export type { LectureScene } from './types';
 
 export type PlaybackStatus = 'paused' | 'playing' | 'finished';
 
@@ -49,6 +49,10 @@ export class LecturePlaybackEngine {
   dispose(): void {
     this.controller?.abort();
     this.actionEngine.dispose();
+  }
+
+  setWidgetMessageCallback(callback: WidgetMessageCallback | null): void {
+    this.actionEngine.setWidgetMessageCallback(callback);
   }
 
   /** Start (or resume) continuous auto-advance. */

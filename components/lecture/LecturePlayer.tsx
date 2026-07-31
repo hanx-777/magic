@@ -1,18 +1,22 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback } from 'react';
 import { SlideCanvas } from '@openmaic/renderer';
 import type { PPTElement, Slide } from '@openmaic/dsl';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { LecturePlaybackEngine, type LectureScene } from '@/lib/lecture/playback-engine';
+import { LecturePlaybackEngine } from '@/lib/lecture/playback-engine';
 import type { LectureActionHost } from '@/lib/lecture/action-engine';
+import type { LectureScene, InteractiveContent } from '@/lib/lecture/types';
+import { patchHtmlForIframe } from '@/lib/lecture/patch-html';
 
 /**
  * Plays a lecture deck: a real PPT canvas (via @openmaic/renderer's
  * SlideCanvas) advanced by spotlight/laser/whiteboard "课堂动作" instead of a
  * static scroll. No TTS — narration renders as an on-screen caption card.
+ * An 'interactive' scene renders as one sandboxed Ultra Interaction widget
+ * instead of a slide.
  */
 export function LecturePlayer({ scenes, className }: { scenes: LectureScene[]; className?: string }) {
   const [spotlight, setSpotlight] = useState<{ elementId: string; dimOpacity: number } | null>(null);
@@ -20,6 +24,11 @@ export function LecturePlayer({ scenes, className }: { scenes: LectureScene[]; c
   const [caption, setCaption] = useState<string | null>(null);
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
   const [whiteboardElements, setWhiteboardElements] = useState<PPTElement[]>([]);
+
+  // Read lazily inside the widget-message callback (not during render) —
+  // the standard "DOM ref used from an event handler" pattern, not the
+  // ref-mirrors-state anti-pattern this file avoids elsewhere.
+  const widgetIframeRef = useRef<HTMLIFrameElement | null>(null);
 
   // useState setters have a stable identity across the component's lifetime,
   // so the host object built from them is safe to create once via useMemo —
@@ -41,9 +50,22 @@ export function LecturePlayer({ scenes, className }: { scenes: LectureScene[]; c
   // is the pattern this deliberately avoids.
   const [engine] = useState(() => new LecturePlaybackEngine(scenes, host));
 
+  // Wired post-mount, in an effect — not threaded through `host` at
+  // construction, since a ref-closing callback reachable from the render-phase
+  // useState initializer trips react-hooks/refs even though the ref is only
+  // ever dereferenced later, from inside a widget action handler.
+  useEffect(() => {
+    engine.setWidgetMessageCallback((type, payload) => {
+      widgetIframeRef.current?.contentWindow?.postMessage({ type, ...payload }, '*');
+    });
+    return () => engine.setWidgetMessageCallback(null);
+  }, [engine]);
+
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
   const currentScene = engine.currentScene;
-  const slide = currentScene?.content.canvas;
+  const slide = currentScene?.type === 'slide' ? currentScene.content.canvas : null;
+  const interactiveContent =
+    currentScene?.type === 'interactive' ? (currentScene.content as InteractiveContent) : null;
 
   const whiteboardSlide: Slide | null = useMemo(() => {
     if (!whiteboardOpen || !slide) return null;
@@ -62,7 +84,7 @@ export function LecturePlayer({ scenes, className }: { scenes: LectureScene[]; c
     else engine.play();
   }, [engine, snapshot.status]);
 
-  if (!slide) {
+  if (!currentScene) {
     return (
       <div className={cn('rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground', className)}>
         暂无讲解幻灯片
@@ -73,11 +95,24 @@ export function LecturePlayer({ scenes, className }: { scenes: LectureScene[]; c
   return (
     <div className={cn('flex flex-col gap-3', className)}>
       <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-card">
-        <SlideCanvas
-          slide={slide}
-          effects={{ spotlight: spotlight ?? undefined, laser: laser ?? undefined }}
-          chrome={false}
-        />
+        {slide && (
+          <SlideCanvas
+            slide={slide}
+            effects={{ spotlight: spotlight ?? undefined, laser: laser ?? undefined }}
+            chrome={false}
+          />
+        )}
+
+        {interactiveContent && (
+          <iframe
+            key={currentScene.id}
+            ref={widgetIframeRef}
+            srcDoc={patchHtmlForIframe(interactiveContent.html)}
+            sandbox="allow-scripts allow-forms allow-popups"
+            title={currentScene.title || 'interactive-widget'}
+            className="h-full w-full border-0"
+          />
+        )}
 
         {whiteboardSlide && (
           <div className="absolute inset-[4%] overflow-hidden rounded-lg border border-border shadow-lg">

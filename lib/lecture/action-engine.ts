@@ -104,10 +104,11 @@ export interface LectureActionHost {
   /** React setState-style updater — lets the engine read-and-write without a separate synchronous getter. */
   updateWhiteboardElements(updater: (prev: PPTElement[]) => PPTElement[]): void;
   setWhiteboardOpen(open: boolean): void;
-  sendWidgetMessage?(type: string, payload: Record<string, unknown>): void;
   /** Resolves when the named video element finishes playing. Optional — omit if the deck never embeds video. */
   playVideo?(elementId: string, signal?: AbortSignal): Promise<void>;
 }
+
+export type WidgetMessageCallback = (type: string, payload: Record<string, unknown>) => void;
 
 export interface ActionExecutionOptions {
   /** Skip all blocking delays — used for scrubbing/seeking. */
@@ -118,9 +119,20 @@ export interface ActionExecutionOptions {
 export class LectureActionEngine {
   private host: LectureActionHost;
   private effectTimer: ReturnType<typeof setTimeout> | null = null;
+  // Set post-construction via setWidgetMessageCallback (from a useEffect, once
+  // the host component has mounted its iframe) rather than threaded through
+  // `host` at construction time — the widget iframe is a DOM ref, and a
+  // ref-closing callback reachable from the constructor call itself would trip
+  // react-hooks/refs' "may read a ref value during render" check even though
+  // the actual dereference only ever happens later, inside an action handler.
+  private widgetMessageCallback: WidgetMessageCallback | null = null;
 
   constructor(host: LectureActionHost) {
     this.host = host;
+  }
+
+  setWidgetMessageCallback(callback: WidgetMessageCallback | null): void {
+    this.widgetMessageCallback = callback;
   }
 
   dispose(): void {
@@ -518,8 +530,8 @@ export class LectureActionEngine {
   // ==================== Widget (postMessage) ====================
 
   private async executeWidgetMessage(type: string, payload: Record<string, unknown>): Promise<void> {
-    if (this.host.sendWidgetMessage) {
-      this.host.sendWidgetMessage(type, payload);
+    if (this.widgetMessageCallback) {
+      this.widgetMessageCallback(type, payload);
     } else {
       console.warn(`[LectureActionEngine] widget message callback not set, cannot send: ${type}`);
     }
