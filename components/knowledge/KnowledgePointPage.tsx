@@ -4,6 +4,7 @@ import { ExplanationBlocks } from './ExplanationBlocks';
 import { DiagramView } from './DiagramView';
 import { ConceptCheck } from './ConceptCheck';
 import { PyodideRunner } from '@/components/code-judge/PyodideRunner';
+import { LecturePlayer } from '@/components/lecture/LecturePlayer';
 import type { KnowledgePoint } from '@/lib/kp/types';
 
 /**
@@ -21,7 +22,11 @@ export function KnowledgePointPage({ kp }: { kp: KnowledgePoint }) {
         <h1 className="text-2xl font-semibold">{kp.title}</h1>
       </header>
 
-      <ExplanationBlocks blocks={kp.explanation} />
+      {kp.studentLecture.scenes.length > 0 ? (
+        <LecturePlayer key={kp.id} scenes={kp.studentLecture.scenes} />
+      ) : (
+        <ExplanationBlocks blocks={kp.explanation} />
+      )}
 
       {kp.visual && <DiagramView config={kp.visual} />}
 

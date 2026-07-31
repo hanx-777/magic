@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { validateScene } from '@openmaic/dsl';
+import type { LectureScene } from '@/lib/lecture/playback-engine';
 
 /** Mirrors packages/@openmaic/dsl QuizOption/QuizQuestion, narrowed to the
  * deterministically-gradable question types (see lib/quiz/grading.ts). */
@@ -72,6 +74,24 @@ const explanationBlockSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
+/**
+ * Structural validation only (id/stageId/title/order, content.type <->
+ * content.canvas binding, per-action required fields) — delegates to
+ * @openmaic/dsl's own zero-dependency validator rather than re-deriving a
+ * parallel zod schema for the whole Scene/Action/Slide/PPTElement universe.
+ * Deep PPTElement field shapes (e.g. a shape's `viewBox`) are not re-checked
+ * here; @openmaic/renderer's SlideCanvas will simply skip an element it
+ * can't render (see SlideElement.tsx's `default: return null`).
+ */
+const lectureSceneSchema = z.custom<LectureScene>(
+  (val) => validateScene(val).valid,
+  { message: 'invalid lecture scene — see @openmaic/dsl validateScene for the structural contract' },
+);
+
+const lectureDeckSchema = z.object({
+  scenes: z.array(lectureSceneSchema),
+});
+
 const teacherNotesSchema = z.object({
   misconceptions: z.array(
     z.object({ statement: z.string(), whyWrong: z.string(), correction: z.string() }),
@@ -87,6 +107,10 @@ export const knowledgePointSchema = z.object({
   difficulty: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   prerequisites: z.array(z.string()),
   status: z.enum(['draft', 'published']),
+  // Backward-compatible: existing hand-authored content predates these
+  // fields and still validates, falling back to `explanation` at render time.
+  studentLecture: lectureDeckSchema.default({ scenes: [] }),
+  teacherLecture: lectureDeckSchema.default({ scenes: [] }),
   explanation: z.array(explanationBlockSchema).min(1),
   visual: diagramConfigSchema.optional(),
   conceptCheck: z.array(conceptCheckQuestionSchema),

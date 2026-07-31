@@ -1,5 +1,6 @@
 import type { QuizQuestion } from '@openmaic/dsl';
 import type { CodeConfig, DiagramConfig } from '@/lib/types/widgets';
+import type { LectureScene } from '@/lib/lecture/playback-engine';
 
 /**
  * One knowledge-point document drives the entire student page
@@ -7,6 +8,18 @@ import type { CodeConfig, DiagramConfig } from '@/lib/types/widgets';
  * authoring workspace (Phase 5) produces and publishes — the two parts of
  * MAGIC's product share this one document, not two separate data models.
  */
+
+/**
+ * A lecture deck is a linear sequence of `@openmaic/dsl` Scenes (real PPT
+ * slides, each carrying its own `actions[]` script — spotlight/laser/
+ * whiteboard, single-narrator captions instead of TTS). `studentLecture` and
+ * `teacherLecture` are genuinely independent decks generated from the same
+ * source material, not one dataset with a visibility flag: the teacher deck
+ * can carry extra teaching-note slides/callouts the student deck never sees.
+ */
+export interface LectureDeck {
+  scenes: LectureScene[];
+}
 
 export type ExplanationBlock =
   | { kind: 'prose'; id: string; markdown: string }
@@ -33,6 +46,15 @@ export interface KnowledgePoint {
   difficulty: 1 | 2 | 3 | 4 | 5;
   prerequisites: string[];
   status: 'draft' | 'published';
+  /**
+   * The primary explanation surface: a real slide-by-slide lecture the
+   * student steps or plays through. Falls back to `explanation` when empty
+   * (legacy content, or a generation run that produced no deck).
+   */
+  studentLecture: LectureDeck;
+  /** Teacher's own rehearsal/preview deck — independent content, not the student deck with a flag. */
+  teacherLecture: LectureDeck;
+  /** Text scaffold behind the lecture decks; also the fallback render path when a deck is empty. */
   explanation: ExplanationBlock[];
   visual?: DiagramConfig;
   conceptCheck: ConceptCheckQuestion[];
