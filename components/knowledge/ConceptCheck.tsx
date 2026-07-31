@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import { gradeChoiceQuestions, toArray, type QuestionResult } from '@/lib/quiz/grading';
 import type { ConceptCheckQuestion } from '@/lib/kp/types';
@@ -67,7 +67,19 @@ export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] 
                     )}
                   >
                     {q.type === 'multiple' ? (
-                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                      // A real Checkbox (Radix) renders as its own <button
+                      // role="checkbox">, which is invalid nested inside this
+                      // option's own <button> and breaks hydration — this is
+                      // a plain visual square (purely indicative; the click
+                      // handler lives on the wrapping button).
+                      <span
+                        className={cn(
+                          'flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border',
+                          isSelected ? 'border-primary bg-primary' : 'border-muted-foreground',
+                        )}
+                      >
+                        {isSelected && <Check className="h-3 w-3 text-primary-foreground" />}
+                      </span>
                     ) : (
                       <span
                         className={cn(

@@ -7,7 +7,8 @@
 - 编程练习的 `language` 字段必须是 `"python"`，因为判题引擎目前只支持 Python。
 - 概念检查的 `type` 字段只能是 `"single"`（单选）或 `"multiple"`（多选），不要生成 `"short_answer"`——判分逻辑是确定性的，不支持主观题判分。
 - 编程练习的每个测试用例，`input` 字段是一段会在学生提交代码**之后**、于同一个 Python 命名空间里执行的代码片段（可以直接调用学生定义的类/函数），`expected` 字段是这段代码应产生的**标准输出**（stdout），不是返回值。至少包含 3 个测试用例，其中至少 1 个标记 `"isHidden": true`。
-- `solution` 字段必须是一份真正能通过你自己设计的所有测试用例的参考实现——不要随手写一个不完整的占位实现。
+- **`starterCode` 必须是完全自包含的**：判题环境**没有**任何预置的辅助类/函数（不是 LeetCode 那种"平台已经帮你定义好 TreeNode/ListNode"的环境）。如果测试用例的 `input` 或参考解法需要用到某个辅助类（比如二叉树节点 `TreeNode`、链表节点 `ListNode`），必须把这个类的**完整可运行定义**写在 `starterCode` 里（放在学生要实现的函数/方法之前，并注明"以下代码已提供，无需修改"），不能只在 `description` 里用文字说"节点定义已提供"而不把代码放进 `starterCode`——`description` 里的文字不会进入判题环境，只有 `starterCode` 和 `testCases[].input` 会被实际执行。
+- `solution` 字段必须是一份真正能通过你自己设计的所有测试用例的参考实现——不要随手写一个不完整的占位实现。生成完 `testCases` 和 `solution` 后，在脑内逐条重新执行一遍每个测试用例：把 `starterCode` 中的辅助定义 + `solution` 函数体，和该用例的 `input` 拼在一起顺序执行，确认输出与 `expected` 完全一致（包括 Python 的 `print()` 格式，例如打印列表会得到 `[1, 2, 3]` 这种带空格的形式）。
 - `teacherNotes` 只面向教师，包含常见误区（每条给出误区描述、为什么错、如何纠正）和教学建议，学生端不会展示这部分内容。
 - `id` 字段必须是 kebab-case 的英文短横线拼接（如 `"two-stack-queue"`），根据知识点主题翻译/概括生成，不要包含中文或空格。
 
@@ -47,12 +48,12 @@
     "type": "code",
     "language": "python",
     "description": "练习题干描述",
-    "starterCode": "只含函数/类签名和 pass 占位的起始代码",
+    "starterCode": "自包含的起始代码：如需要辅助类（如 TreeNode），完整定义放在这里；学生要实现的函数/方法留 pass 占位。例：'class TreeNode:\\n    def __init__(self, val=0, left=None, right=None):\\n        self.val = val\\n        self.left = left\\n        self.right = right\\n\\ndef inorder(root):\\n    pass\\n'（这个例子里 TreeNode 是完整可运行的，只有 inorder 是占位）",
     "testCases": [
-      { "id": "case-id", "description": "用例说明（可选）", "input": "调用学生代码并 print 结果的片段", "expected": "期望的 stdout", "isHidden": false }
+      { "id": "case-id", "description": "用例说明（可选）", "input": "调用学生代码并 print 结果的片段，可以直接用 starterCode 里定义好的辅助类构造数据", "expected": "期望的 stdout", "isHidden": false }
     ],
     "hints": ["由浅入深的提示，不要直接给答案"],
-    "solution": "完整、正确、能通过所有测试用例的参考实现"
+    "solution": "完整、正确、能通过所有测试用例的参考实现；如果 starterCode 里有辅助类定义，这里只需要实现学生要写的那部分函数/方法，辅助类不用重复"
   },
   "teacherNotes": {
     "misconceptions": [{ "statement": "常见误区描述", "whyWrong": "为什么是错的", "correction": "如何引导学生纠正" }],

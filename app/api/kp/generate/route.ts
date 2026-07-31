@@ -10,14 +10,30 @@ import { knowledgePointSchema } from '@/lib/kp/schema';
 
 const log = createLogger('KpGenerate');
 
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 function slugify(input: string): string {
-  return (
-    input
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || `kp-${Date.now()}`
-  );
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * The prompt asks the model for a kebab-case English slug translated from
+ * the topic — that translation is something an LLM does well and a plain
+ * regex cannot do at all for a non-ASCII (e.g. Chinese) topic. Prefer the
+ * model's own id when it's valid; slugify(topic) only works for already-
+ * ASCII topics and is a fallback, not the primary path.
+ */
+function resolveId(topic: string, modelProposedId: unknown): string {
+  if (typeof modelProposedId === 'string' && SLUG_RE.test(modelProposedId)) {
+    return modelProposedId;
+  }
+  const fromTopic = slugify(topic);
+  if (SLUG_RE.test(fromTopic)) return fromTopic;
+  return `kp-${Date.now()}`;
 }
 
 function extractJson(raw: string): unknown {
@@ -56,9 +72,21 @@ export async function POST(req: NextRequest) {
         model: languageModel,
         system: prompt.system,
         prompt: prompt.user,
-        maxOutputTokens: 4096,
+        // A full knowledge point (explanation + diagram + concept check +
+        // exercise + teacher notes) is a lot of structured output. Generous
+        // on purpose: for mandatory-thinking models (e.g. Kimi K3, which
+        // cannot disable thinking) reasoning tokens count against this same
+        // budget, and a too-small limit truncates before any JSON is ever
+        // emitted, producing an empty response.
+        maxOutputTokens: 16000,
       },
       'kp-author',
+      undefined,
+      // Best-effort disable — honored by toggleable models; on
+      // non-toggleable ones (Kimi K3) the provider still applies it as a
+      // budget hint rather than a true off-switch, which is why the output
+      // budget above is generous rather than relying on this alone.
+      { mode: 'disabled', enabled: false },
     );
 
     let parsed: unknown;
@@ -71,13 +99,15 @@ export async function POST(req: NextRequest) {
 
     // Force the fields that are this route's contract, not the model's
     // choice: a fresh draft is always schemaVersion 1 and never
-    // pre-published, and the id is a slug of the teacher's own topic input
-    // (not whatever the model invented) so it's predictable and stable.
+    // pre-published. The id prefers the model's own translated slug (see
+    // resolveId) and only falls back to a mechanical slugify/timestamp when
+    // that's missing or invalid.
+    const parsedObj = parsed as Record<string, unknown>;
     const candidate = {
-      ...(parsed as Record<string, unknown>),
+      ...parsedObj,
       schemaVersion: 1,
       status: 'draft',
-      id: slugify(topic),
+      id: resolveId(topic, parsedObj.id),
     };
 
     const result = knowledgePointSchema.safeParse(candidate);

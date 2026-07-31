@@ -71,9 +71,15 @@ export async function POST(req: NextRequest) {
         model: languageModel,
         system: prompt.system,
         prompt: prompt.user,
-        maxOutputTokens: 512,
+        // Generous for the same reason as kp-author: a mandatory-thinking
+        // model (e.g. Kimi K3) spends part of this budget on reasoning
+        // tokens before emitting the actual JSON answer, so 512 was too
+        // tight and produced an empty response.
+        maxOutputTokens: 4000,
       },
       'code-diagnose',
+      undefined,
+      { mode: 'disabled', enabled: false },
     );
 
     let diagnosis: unknown;

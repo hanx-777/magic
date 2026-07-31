@@ -25,6 +25,9 @@ public/vendor/
 .vercel
 .claude/
 
+# Runtime-generated usage tracking (lib/server/usage-storage.ts)
+/data/
+
 # Logs
 npm-debug.log*
 yarn-debug.log*
