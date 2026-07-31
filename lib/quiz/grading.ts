@@ -1,4 +1,4 @@
-import type { QuizQuestion } from '@/lib/types/stage';
+import type { QuizQuestion } from '@openmaic/dsl';
 
 export interface QuestionResult {
   questionId: string;

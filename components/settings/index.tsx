@@ -13,22 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import {
-  X,
-  Trash2,
-  Box,
-  Settings,
-  CheckCircle2,
-  XCircle,
-  FileText,
-  Image as ImageIcon,
-  Film,
-  Search,
-  Volume2,
-  Mic,
-  Plus,
-  CreditCard,
-} from 'lucide-react';
+import { X, Trash2, Box, Settings, CheckCircle2, XCircle } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useSettingsStore } from '@/lib/store/settings';
 import { toast } from 'sonner';
@@ -38,178 +23,10 @@ import { cn } from '@/lib/utils';
 import { createCustomProviderSettings, getProviderTypeLabel, modelInfoFromId } from './utils';
 import { ProviderList } from './provider-list';
 import { ProviderConfigPanel } from './provider-config-panel';
-import { PDFSettings } from './pdf-settings';
-import { PDF_PROVIDERS } from '@/lib/pdf/constants';
-import type { PDFProviderId } from '@/lib/pdf/types';
-import { ImageSettings } from './image-settings';
-import { IMAGE_PROVIDERS } from '@/lib/media/image-providers';
-import type { ImageProviderId } from '@/lib/media/types';
-import { VideoSettings } from './video-settings';
-import { VIDEO_PROVIDERS } from '@/lib/media/video-providers';
-import type { VideoProviderId } from '@/lib/media/types';
-import { TTSSettings } from './tts-settings';
-import { TTS_PROVIDERS } from '@/lib/audio/constants';
-import type { TTSProviderId } from '@/lib/audio/types';
-import { ASRSettings } from './asr-settings';
-import { ASR_PROVIDERS } from '@/lib/audio/constants';
-import type { ASRProviderId } from '@/lib/audio/types';
-import { WebSearchSettings } from './web-search-settings';
-import { WEB_SEARCH_PROVIDERS, getWebSearchProviderDisplayName } from '@/lib/web-search/constants';
-import type { WebSearchProviderId } from '@/lib/web-search/types';
 import { GeneralSettings } from './general-settings';
-import { TokenPlanSettings } from './token-plan-settings';
 import { ModelEditDialog } from './model-edit-dialog';
 import { AddProviderDialog, type NewProviderData } from './add-provider-dialog';
-import { AddAudioProviderDialog, type NewAudioProviderData } from './add-audio-provider-dialog';
-import { isCustomTTSProvider, isCustomASRProvider } from '@/lib/audio/types';
 import type { SettingsSection, EditingModel } from '@/lib/types/settings';
-
-// ─── Provider List Column (reusable) ───
-function ProviderListColumn<T extends string>({
-  providers,
-  configs,
-  selectedId,
-  onSelect,
-  width,
-  t,
-  onAdd,
-}: {
-  providers: Array<{ id: T; name: string; icon?: string }>;
-  configs: Record<string, { isServerConfigured?: boolean }>;
-  selectedId: T;
-  onSelect: (id: T) => void;
-  width: number;
-  t: (key: string) => string;
-  onAdd?: () => void;
-}) {
-  return (
-    <div className="flex-shrink-0 bg-background flex flex-col" style={{ width }}>
-      <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-        {providers.map((provider) => (
-          <button
-            key={provider.id}
-            onClick={() => onSelect(provider.id)}
-            className={cn(
-              'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition-all border text-left',
-              selectedId === provider.id
-                ? 'bg-primary/5 border-primary/50 shadow-sm'
-                : 'border-transparent hover:bg-muted/50',
-            )}
-          >
-            {provider.icon ? (
-              <img
-                src={provider.icon}
-                alt={provider.name}
-                className={cn(
-                  'w-5 h-5 rounded',
-                  MONO_LOGO_PROVIDERS.has(provider.id) && 'dark:invert',
-                )}
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <Box className="h-5 w-5 text-muted-foreground" />
-            )}
-            <span className="font-medium text-sm flex-1 truncate">{provider.name}</span>
-            {configs[provider.id]?.isServerConfigured && (
-              <span className="text-[10px] px-1 py-0 h-4 leading-4 rounded shrink-0 bg-muted text-muted-foreground">
-                {t('settings.serverConfigured')}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-      {onAdd && (
-        <div className="p-3 border-t">
-          <Button variant="outline" size="sm" className="w-full gap-1.5" onClick={onAdd}>
-            <Plus className="h-3.5 w-3.5" />
-            {t('settings.addProviderButton')}
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Helper: get TTS/ASR provider display name ───
-function getTTSProviderName(providerId: TTSProviderId, t: (key: string) => string): string {
-  if (isCustomTTSProvider(providerId)) {
-    const cfg = useSettingsStore.getState().ttsProvidersConfig[providerId];
-    return cfg?.customName || providerId;
-  }
-  const names: Record<string, string> = {
-    'openai-tts': t('settings.providerOpenAITTS'),
-    'azure-tts': t('settings.providerAzureTTS'),
-    'glm-tts': t('settings.providerGLMTTS'),
-    'qwen-tts': t('settings.providerQwenTTS'),
-    'voxcpm-tts': t('settings.providerVoxCPMTTS'),
-    'doubao-tts': t('settings.providerDoubaoTTS'),
-    'elevenlabs-tts': t('settings.providerElevenLabsTTS'),
-    'minimax-tts': t('settings.providerMiniMaxTTS'),
-    'lemonade-tts': t('settings.providerLemonadeTTS'),
-    'browser-native-tts': t('settings.providerBrowserNativeTTS'),
-  };
-  return names[providerId] || providerId;
-}
-
-function getASRProviderName(providerId: ASRProviderId, t: (key: string) => string): string {
-  if (isCustomASRProvider(providerId)) {
-    const cfg = useSettingsStore.getState().asrProvidersConfig[providerId];
-    return cfg?.customName || providerId;
-  }
-  const names: Record<string, string> = {
-    'openai-whisper': t('settings.providerOpenAIWhisper'),
-    'browser-native': t('settings.providerBrowserNative'),
-    'qwen-asr': t('settings.providerQwenASR'),
-    'azure-asr': t('settings.providerAzureASR'),
-    'lemonade-asr': t('settings.providerLemonadeASR'),
-  };
-  return names[providerId] || providerId;
-}
-
-// ─── Image/Video provider name helpers ───
-const IMAGE_PROVIDER_NAMES: Record<ImageProviderId, string> = {
-  seedream: 'providerSeedream',
-  'openai-image': 'providerOpenAIImage',
-  'qwen-image': 'providerQwenImage',
-  'nano-banana': 'providerNanoBanana',
-  'minimax-image': 'providerMiniMaxImage',
-  'grok-image': 'providerGrokImage',
-  'comfyui-image': 'providerComfyUIImage',
-  lemonade: 'providerLemonadeImage',
-};
-
-const IMAGE_PROVIDER_ICONS: Record<ImageProviderId, string> = {
-  seedream: '/logos/doubao.svg',
-  'openai-image': '/logos/openai.svg',
-  'qwen-image': '/logos/bailian.svg',
-  'nano-banana': '/logos/gemini.svg',
-  'minimax-image': '/logos/minimax.svg',
-  'grok-image': '/logos/grok.svg',
-  'comfyui-image': '/logos/comfyui.svg',
-  lemonade: '/logos/lemonade.svg',
-};
-
-const VIDEO_PROVIDER_NAMES: Record<VideoProviderId, string> = {
-  seedance: 'providerSeedance',
-  kling: 'providerKling',
-  veo: 'providerVeo',
-  sora: 'providerSora',
-  'minimax-video': 'providerMiniMaxVideo',
-  'grok-video': 'providerGrokVideo',
-  happyhorse: 'providerHappyHorse',
-};
-
-const VIDEO_PROVIDER_ICONS: Record<VideoProviderId, string> = {
-  seedance: '/logos/doubao.svg',
-  kling: '/logos/kling.svg',
-  veo: '/logos/gemini.svg',
-  sora: '/logos/openai.svg',
-  'minimax-video': '/logos/minimax.svg',
-  'grok-video': '/logos/grok.svg',
-  happyhorse: '/logos/qwen.svg',
-};
 
 interface SettingsDialogProps {
   open: boolean;
@@ -224,35 +41,14 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   const providerId = useSettingsStore((state) => state.providerId);
   const _modelId = useSettingsStore((state) => state.modelId);
   const providersConfig = useSettingsStore((state) => state.providersConfig);
-  const pdfProviderId = useSettingsStore((state) => state.pdfProviderId);
-  const pdfProvidersConfig = useSettingsStore((state) => state.pdfProvidersConfig);
-  const webSearchProviderId = useSettingsStore((state) => state.webSearchProviderId);
-  const webSearchProvidersConfig = useSettingsStore((state) => state.webSearchProvidersConfig);
-  const imageProviderId = useSettingsStore((state) => state.imageProviderId);
-  const imageProvidersConfig = useSettingsStore((state) => state.imageProvidersConfig);
-  const videoProviderId = useSettingsStore((state) => state.videoProviderId);
-  const videoProvidersConfig = useSettingsStore((state) => state.videoProvidersConfig);
-  const ttsProviderId = useSettingsStore((state) => state.ttsProviderId);
-  const ttsProvidersConfig = useSettingsStore((state) => state.ttsProvidersConfig);
-  const asrProviderId = useSettingsStore((state) => state.asrProviderId);
-  const asrProvidersConfig = useSettingsStore((state) => state.asrProvidersConfig);
 
   // Store actions
   const setProviderConfig = useSettingsStore((state) => state.setProviderConfig);
   const setProvidersConfig = useSettingsStore((state) => state.setProvidersConfig);
-  const setTTSProvider = useSettingsStore((state) => state.setTTSProvider);
-  const setASRProvider = useSettingsStore((state) => state.setASRProvider);
 
   // Navigation
   const [activeSection, setActiveSection] = useState<SettingsSection>('providers');
   const [selectedProviderId, setSelectedProviderId] = useState<ProviderId>(providerId);
-  const [selectedPdfProviderId, setSelectedPdfProviderId] = useState<PDFProviderId>(pdfProviderId);
-  const [selectedWebSearchProviderId, setSelectedWebSearchProviderId] =
-    useState<WebSearchProviderId>(webSearchProviderId);
-  const [selectedImageProviderId, setSelectedImageProviderId] =
-    useState<ImageProviderId>(imageProviderId);
-  const [selectedVideoProviderId, setSelectedVideoProviderId] =
-    useState<VideoProviderId>(videoProviderId);
   // Navigate to initialSection when dialog opens
   useEffect(() => {
     if (open && initialSection) {
@@ -270,20 +66,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
 
   // Add provider dialog
   const [showAddProviderDialog, setShowAddProviderDialog] = useState(false);
-  const [showAddTTSProviderDialog, setShowAddTTSProviderDialog] = useState(false);
-  const [showAddASRProviderDialog, setShowAddASRProviderDialog] = useState(false);
-  const addCustomTTSProvider = useSettingsStore((state) => state.addCustomTTSProvider);
-  const addCustomASRProvider = useSettingsStore((state) => state.addCustomASRProvider);
-
-  const handleAddTTSProvider = (data: NewAudioProviderData) => {
-    const id = `custom-tts-${Date.now()}` as TTSProviderId;
-    addCustomTTSProvider(id, data.name, data.baseUrl, data.requiresApiKey, data.defaultModel);
-  };
-
-  const handleAddASRProvider = (data: NewAudioProviderData) => {
-    const id = `custom-asr-${Date.now()}` as ASRProviderId;
-    addCustomASRProvider(id, data.name, data.baseUrl, data.requiresApiKey);
-  };
 
   // Save status indicator
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
@@ -553,24 +335,11 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     isServerConfigured: config.isServerConfigured,
   }));
 
-  // Sections that show a provider list column
-  const _hasProviderList = [
-    'providers',
-    'pdf',
-    'web-search',
-    'image',
-    'video',
-    'tts',
-    'asr',
-  ].includes(activeSection);
-
   // Get header content based on section
   const getHeaderContent = () => {
     switch (activeSection) {
       case 'general':
         return <h2 className="text-lg font-semibold">{t('settings.systemSettings')}</h2>;
-      case 'token-plan':
-        return <h2 className="text-lg font-semibold">{t('settings.tokenPlan.nav')}</h2>;
       case 'providers':
         if (selectedProvider) {
           return (
@@ -605,136 +374,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
           );
         }
         return null;
-      case 'pdf': {
-        const pdfProvider = PDF_PROVIDERS[selectedPdfProviderId];
-        if (!pdfProvider) return null;
-        return (
-          <>
-            {pdfProvider.icon ? (
-              <img
-                src={pdfProvider.icon}
-                alt={pdfProvider.name}
-                className="w-8 h-8 rounded"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <Box className="h-8 w-8 text-muted-foreground" />
-            )}
-            <h2 className="text-lg font-semibold">{pdfProvider.name}</h2>
-          </>
-        );
-      }
-      case 'web-search': {
-        const wsProvider = WEB_SEARCH_PROVIDERS[selectedWebSearchProviderId];
-        if (!wsProvider) return null;
-        return (
-          <>
-            {wsProvider.icon ? (
-              <img
-                src={wsProvider.icon}
-                alt={wsProvider.name}
-                className="w-8 h-8 rounded"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <Box className="h-8 w-8 text-muted-foreground" />
-            )}
-            <h2 className="text-lg font-semibold">
-              {getWebSearchProviderDisplayName(wsProvider.id, t)}
-            </h2>
-          </>
-        );
-      }
-      case 'image': {
-        const imgProvider = IMAGE_PROVIDERS[selectedImageProviderId];
-        const imgIcon = IMAGE_PROVIDER_ICONS[selectedImageProviderId];
-        return (
-          <>
-            {imgIcon ? (
-              <img
-                src={imgIcon}
-                alt={imgProvider?.name}
-                className="w-8 h-8 rounded"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <Box className="h-8 w-8 text-muted-foreground" />
-            )}
-            <h2 className="text-lg font-semibold">
-              {t(`settings.${IMAGE_PROVIDER_NAMES[selectedImageProviderId]}`) || imgProvider?.name}
-            </h2>
-          </>
-        );
-      }
-      case 'video': {
-        const vidProvider = VIDEO_PROVIDERS[selectedVideoProviderId];
-        const vidIcon = VIDEO_PROVIDER_ICONS[selectedVideoProviderId];
-        return (
-          <>
-            {vidIcon ? (
-              <img
-                src={vidIcon}
-                alt={vidProvider?.name}
-                className="w-8 h-8 rounded"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <Box className="h-8 w-8 text-muted-foreground" />
-            )}
-            <h2 className="text-lg font-semibold">
-              {t(`settings.${VIDEO_PROVIDER_NAMES[selectedVideoProviderId]}`) || vidProvider?.name}
-            </h2>
-          </>
-        );
-      }
-      case 'tts': {
-        const ttsIcon = TTS_PROVIDERS[ttsProviderId as keyof typeof TTS_PROVIDERS]?.icon;
-        return (
-          <>
-            {ttsIcon ? (
-              <img
-                src={ttsIcon}
-                alt=""
-                className="w-8 h-8 rounded"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <Volume2 className="h-6 w-6 text-muted-foreground" />
-            )}
-            <h2 className="text-lg font-semibold">{getTTSProviderName(ttsProviderId, t)}</h2>
-          </>
-        );
-      }
-      case 'asr': {
-        const asrIcon = ASR_PROVIDERS[asrProviderId as keyof typeof ASR_PROVIDERS]?.icon;
-        return (
-          <>
-            {asrIcon ? (
-              <img
-                src={asrIcon}
-                alt=""
-                className="w-8 h-8 rounded"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <Mic className="h-6 w-6 text-muted-foreground" />
-            )}
-            <h2 className="text-lg font-semibold">{getASRProviderName(asrProviderId, t)}</h2>
-          </>
-        );
-      }
       default:
         return null;
     }
@@ -749,19 +388,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
           {/* Left Sidebar - Navigation */}
           <div className="flex-shrink-0 bg-muted/30 p-3 space-y-1" style={{ width: sidebarWidth }}>
             <button
-              onClick={() => setActiveSection('token-plan')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                activeSection === 'token-plan'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <CreditCard className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.tokenPlan.nav')}</span>
-            </button>
-
-            <button
               onClick={() => setActiveSection('providers')}
               className={cn(
                 'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
@@ -772,84 +398,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             >
               <Box className="h-4 w-4 shrink-0" />
               <span className="truncate">{t('settings.providers')}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('image')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                activeSection === 'image'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <ImageIcon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.imageSettings')}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('video')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                activeSection === 'video'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <Film className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.videoSettings')}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('tts')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                activeSection === 'tts'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <Volume2 className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.ttsSettings')}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('asr')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                activeSection === 'asr'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <Mic className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.asrSettings')}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('pdf')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                activeSection === 'pdf'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <FileText className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.documentParsingSettings')}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('web-search')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                activeSection === 'web-search'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.webSearchSettings')}</span>
             </button>
 
             <button
@@ -893,159 +441,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             </>
           )}
 
-          {activeSection === 'pdf' && (
-            <>
-              <ProviderListColumn
-                providers={Object.values(PDF_PROVIDERS)}
-                configs={pdfProvidersConfig}
-                selectedId={selectedPdfProviderId}
-                onSelect={setSelectedPdfProviderId}
-                width={providerListWidth}
-                t={t}
-              />
-              <div
-                onMouseDown={(e) => handleResizeStart(e, 'providerList')}
-                className="flex-shrink-0 w-[5px] cursor-col-resize group flex justify-center"
-              >
-                <div className="w-px h-full bg-border group-hover:bg-primary/50 transition-colors" />
-              </div>
-            </>
-          )}
-
-          {activeSection === 'web-search' && (
-            <>
-              <ProviderListColumn
-                providers={Object.values(WEB_SEARCH_PROVIDERS).map((provider) => ({
-                  ...provider,
-                  name: getWebSearchProviderDisplayName(provider.id, t),
-                }))}
-                configs={webSearchProvidersConfig}
-                selectedId={selectedWebSearchProviderId}
-                onSelect={setSelectedWebSearchProviderId}
-                width={providerListWidth}
-                t={t}
-              />
-              <div
-                onMouseDown={(e) => handleResizeStart(e, 'providerList')}
-                className="flex-shrink-0 w-[5px] cursor-col-resize group flex justify-center"
-              >
-                <div className="w-px h-full bg-border group-hover:bg-primary/50 transition-colors" />
-              </div>
-            </>
-          )}
-
-          {activeSection === 'image' && (
-            <>
-              <ProviderListColumn
-                providers={Object.values(IMAGE_PROVIDERS).map((p) => ({
-                  id: p.id,
-                  name: t(`settings.${IMAGE_PROVIDER_NAMES[p.id]}`) || p.name,
-                  icon: IMAGE_PROVIDER_ICONS[p.id],
-                }))}
-                configs={imageProvidersConfig}
-                selectedId={selectedImageProviderId}
-                onSelect={setSelectedImageProviderId}
-                width={providerListWidth}
-                t={t}
-              />
-              <div
-                onMouseDown={(e) => handleResizeStart(e, 'providerList')}
-                className="flex-shrink-0 w-[5px] cursor-col-resize group flex justify-center"
-              >
-                <div className="w-px h-full bg-border group-hover:bg-primary/50 transition-colors" />
-              </div>
-            </>
-          )}
-
-          {activeSection === 'video' && (
-            <>
-              <ProviderListColumn
-                providers={Object.values(VIDEO_PROVIDERS).map((p) => ({
-                  id: p.id,
-                  name: t(`settings.${VIDEO_PROVIDER_NAMES[p.id]}`) || p.name,
-                  icon: VIDEO_PROVIDER_ICONS[p.id],
-                }))}
-                configs={videoProvidersConfig}
-                selectedId={selectedVideoProviderId}
-                onSelect={setSelectedVideoProviderId}
-                width={providerListWidth}
-                t={t}
-              />
-              <div
-                onMouseDown={(e) => handleResizeStart(e, 'providerList')}
-                className="flex-shrink-0 w-[5px] cursor-col-resize group flex justify-center"
-              >
-                <div className="w-px h-full bg-border group-hover:bg-primary/50 transition-colors" />
-              </div>
-            </>
-          )}
-
-          {activeSection === 'tts' && (
-            <>
-              <ProviderListColumn
-                providers={[
-                  ...Object.values(TTS_PROVIDERS).map((p) => ({
-                    id: p.id,
-                    name: getTTSProviderName(p.id, t),
-                    icon: p.icon,
-                  })),
-                  ...Object.entries(ttsProvidersConfig)
-                    .filter(([id]) => isCustomTTSProvider(id))
-                    .map(([id, cfg]) => ({
-                      id: id as TTSProviderId,
-                      name: cfg.customName || id,
-                      icon: undefined,
-                    })),
-                ]}
-                configs={ttsProvidersConfig}
-                selectedId={ttsProviderId}
-                onSelect={setTTSProvider}
-                width={providerListWidth}
-                t={t}
-                onAdd={() => setShowAddTTSProviderDialog(true)}
-              />
-              <div
-                onMouseDown={(e) => handleResizeStart(e, 'providerList')}
-                className="flex-shrink-0 w-[5px] cursor-col-resize group flex justify-center"
-              >
-                <div className="w-px h-full bg-border group-hover:bg-primary/50 transition-colors" />
-              </div>
-            </>
-          )}
-
-          {activeSection === 'asr' && (
-            <>
-              <ProviderListColumn
-                providers={[
-                  ...Object.values(ASR_PROVIDERS).map((p) => ({
-                    id: p.id,
-                    name: getASRProviderName(p.id, t),
-                    icon: p.icon,
-                  })),
-                  ...Object.entries(asrProvidersConfig)
-                    .filter(([id]) => isCustomASRProvider(id))
-                    .map(([id, cfg]) => ({
-                      id: id as ASRProviderId,
-                      name: cfg.customName || id,
-                      icon: undefined,
-                    })),
-                ]}
-                configs={asrProvidersConfig}
-                selectedId={asrProviderId}
-                onSelect={setASRProvider}
-                width={providerListWidth}
-                t={t}
-                onAdd={() => setShowAddASRProviderDialog(true)}
-              />
-              <div
-                onMouseDown={(e) => handleResizeStart(e, 'providerList')}
-                className="flex-shrink-0 w-[5px] cursor-col-resize group flex justify-center"
-              >
-                <div className="w-px h-full bg-border group-hover:bg-primary/50 transition-colors" />
-              </div>
-            </>
-          )}
-
           {/* Right - Configuration Panel */}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             {/* Header */}
@@ -1073,8 +468,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             <div className="flex-1 overflow-y-auto p-5">
               {activeSection === 'general' && <GeneralSettings />}
 
-              {activeSection === 'token-plan' && <TokenPlanSettings />}
-
               {activeSection === 'providers' && selectedProvider && (
                 <ProviderConfigPanel
                   provider={selectedProvider}
@@ -1097,21 +490,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                   isBuiltIn={providersConfig[selectedProviderId]?.isBuiltIn ?? true}
                 />
               )}
-
-              {activeSection === 'pdf' && (
-                <PDFSettings selectedProviderId={selectedPdfProviderId} />
-              )}
-              {activeSection === 'web-search' && (
-                <WebSearchSettings selectedProviderId={selectedWebSearchProviderId} />
-              )}
-              {activeSection === 'image' && (
-                <ImageSettings selectedProviderId={selectedImageProviderId} />
-              )}
-              {activeSection === 'video' && (
-                <VideoSettings selectedProviderId={selectedVideoProviderId} />
-              )}
-              {activeSection === 'tts' && <TTSSettings selectedProviderId={ttsProviderId} />}
-              {activeSection === 'asr' && <ASRSettings selectedProviderId={asrProviderId} />}
             </div>
 
             {/* Footer */}
@@ -1160,22 +538,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
         open={showAddProviderDialog}
         onOpenChange={setShowAddProviderDialog}
         onAdd={handleAddProvider}
-      />
-
-      {/* Add TTS Provider Dialog */}
-      <AddAudioProviderDialog
-        open={showAddTTSProviderDialog}
-        onOpenChange={setShowAddTTSProviderDialog}
-        onAdd={handleAddTTSProvider}
-        type="tts"
-      />
-
-      {/* Add ASR Provider Dialog */}
-      <AddAudioProviderDialog
-        open={showAddASRProviderDialog}
-        onOpenChange={setShowAddASRProviderDialog}
-        onAdd={handleAddASRProvider}
-        type="asr"
       />
 
       {/* Delete Provider Confirmation */}

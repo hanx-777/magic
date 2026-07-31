@@ -50,9 +50,11 @@ describe('settings store', () => {
     const { useSettingsStore } = await import('@/lib/store/settings');
     await useSettingsStore.persist.rehydrate();
 
-    useSettingsStore.getState().setPlaybackSpeed(1.5);
+    useSettingsStore.getState().setSidebarCollapsed(false);
 
-    expect(await persistedIn('account', 'settings-storage')).toMatchObject({ playbackSpeed: 1.5 });
+    expect(await persistedIn('account', 'settings-storage')).toMatchObject({
+      sidebarCollapsed: false,
+    });
     expect(await kv.get('settings-storage', 'device')).toBeNull();
   });
 
@@ -60,7 +62,7 @@ describe('settings store', () => {
     const { useSettingsStore } = await import('@/lib/store/settings');
     await useSettingsStore.persist.rehydrate();
 
-    useSettingsStore.getState().setPlaybackSpeed(1.25);
+    useSettingsStore.getState().setSidebarCollapsed(true);
     await persistedIn('account', 'settings-storage');
 
     expect(localStorageStub.getItem('settings-storage')).toBeNull();

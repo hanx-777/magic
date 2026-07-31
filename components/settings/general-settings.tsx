@@ -16,7 +16,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Loader2, Trash2, AlertTriangle } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { clearDatabase } from '@/lib/utils/database';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useUserProfileStore } from '@/lib/store/user-profile';
 import { toast } from 'sonner';
@@ -61,13 +60,11 @@ export function GeneralSettings() {
     if (!isConfirmValid) return;
     setClearing(true);
     try {
-      // 1. Clear IndexedDB
-      await clearDatabase();
-      // 2. Clear localStorage
+      // 1. Clear localStorage
       localStorage.clear();
-      // 3. Clear sessionStorage
+      // 2. Clear sessionStorage
       sessionStorage.clear();
-      // 4. Clear the stores that persist through the KVStore. The blanket
+      // 3. Clear the stores that persist through the KVStore. The blanket
       // clear above only reaches them because the KV browser backend happens
       // to sit on localStorage; under a server-backed `account` scope it would
       // report success and the data would come straight back on reload. The
