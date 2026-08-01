@@ -6,7 +6,7 @@ import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 import { callLLM } from '@/lib/ai/llm';
 import { extractJson } from '@/lib/ai/extract-json';
 import { buildPrompt } from '@/lib/prompts';
-import { knowledgePointSchema } from '@/lib/kp/schema';
+import { knowledgePointSchema, KP_ID_PATTERN } from '@/lib/kp/schema';
 import type { ExplanationBlock, TeacherNotes } from '@/lib/kp/types';
 import { generateLectureDecks } from '@/lib/lecture/generation/pipeline';
 
@@ -33,8 +33,6 @@ function flattenSuggestions(suggestions: string[]): string {
   return suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n');
 }
 
-const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
 function slugify(input: string): string {
   return input
     .toLowerCase()
@@ -51,11 +49,11 @@ function slugify(input: string): string {
  * ASCII topics and is a fallback, not the primary path.
  */
 function resolveId(topic: string, modelProposedId: unknown): string {
-  if (typeof modelProposedId === 'string' && SLUG_RE.test(modelProposedId)) {
+  if (typeof modelProposedId === 'string' && KP_ID_PATTERN.test(modelProposedId)) {
     return modelProposedId;
   }
   const fromTopic = slugify(topic);
-  if (SLUG_RE.test(fromTopic)) return fromTopic;
+  if (KP_ID_PATTERN.test(fromTopic)) return fromTopic;
   return `kp-${Date.now()}`;
 }
 

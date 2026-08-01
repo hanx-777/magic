@@ -40,6 +40,8 @@ pnpm dev
 
 Open `http://localhost:3000` and pick either part.
 
+**Set `ACCESS_CODE` before any public deployment.** `/teach` and `/api/kp/publish` have no login of any kind beyond this one environment variable (see `middleware.ts`). Without it, anyone who can reach the deployed URL can trigger LLM generation (a real cost every time) and publish or overwrite any knowledge point. Fine to leave unset for local development.
+
 ## Tests
 
 ```bash

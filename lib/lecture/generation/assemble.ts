@@ -1,6 +1,6 @@
 import type { Action, PPTElement, Slide, SlideTheme } from '@openmaic/dsl';
 import type { LectureScene, InteractiveContent } from '@/lib/lecture/types';
-import { sanitizeSlideHtml } from './sanitize';
+import { sanitizeSlideHtml } from '../sanitize';
 import type {
   SimpleElement,
   SimpleSlideAction,

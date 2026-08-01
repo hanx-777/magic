@@ -1,7 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { createLogger } from '@/lib/logger';
-import { knowledgePointSchema } from './schema';
+import { knowledgePointSchema, KP_ID_PATTERN } from './schema';
 import type { KnowledgePoint } from './types';
 
 const log = createLogger('KnowledgePointStore');
@@ -42,6 +42,13 @@ function parseKnowledgePoint(raw: unknown, sourceFile: string): KnowledgePoint |
 
 /** Any status (draft or published) — for the teacher-side workspace. */
 export async function getKnowledgePoint(id: string): Promise<KnowledgePoint | null> {
+  // `id` reaches here straight from a route param or query string (see
+  // app/learn/[kpId]/page.tsx, app/dev/teach-preview-demo/page.tsx) — it is
+  // NOT re-validated against knowledgePointSchema first, since this function
+  // reads before any schema ever runs. Reject anything that isn't a plain
+  // kebab-case slug before it reaches path.join: an id like
+  // `../../../etc/passwd` would otherwise resolve outside contentDir().
+  if (!KP_ID_PATTERN.test(id)) return null;
   try {
     const raw = await fs.readFile(path.join(contentDir(), `${id}.json`), 'utf-8');
     return parseKnowledgePoint(JSON.parse(raw), `${id}.json`);

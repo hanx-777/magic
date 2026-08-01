@@ -135,9 +135,12 @@ const teacherNotesSchema = z.object({
   suggestions: z.array(z.string()),
 });
 
+/** A knowledge-point id, in the shape it takes on disk: content/knowledge-points/<id>.json. */
+export const KP_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 export const knowledgePointSchema = z.object({
   schemaVersion: z.literal(1),
-  id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'id must be a kebab-case slug'),
+  id: z.string().regex(KP_ID_PATTERN, 'id must be a kebab-case slug'),
   title: z.string().min(1),
   module: z.string().min(1),
   difficulty: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),

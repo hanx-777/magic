@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { gradeChoiceQuestions, isShortAnswer } from '@/lib/quiz/grading';
-import type { QuizQuestion } from '@/lib/types/stage';
+import type { QuizQuestion } from '@openmaic/dsl';
 
 function q(overrides: Partial<QuizQuestion>): QuizQuestion {
   return {

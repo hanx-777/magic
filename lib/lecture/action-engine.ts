@@ -53,6 +53,7 @@ import {
   wbClearMs,
   estimateSpeechDurationMs,
 } from './timing';
+import { sanitizeSlideHtml } from './sanitize';
 
 const SHAPE_PATHS: Record<string, string> = {
   rectangle: 'M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z',
@@ -277,6 +278,14 @@ export class LectureActionEngine {
     if (!htmlContent.startsWith('<')) {
       htmlContent = `<p style="font-size: ${fontSize}px;">${htmlContent}</p>`;
     }
+    // action.content is untrusted (LLM-generated) the same way a slide
+    // text/shape element's content is — sanitize it before it reaches
+    // dangerouslySetInnerHTML. Unlike slide elements (sanitized once at
+    // generation time in assemble.ts), a whiteboard action can also be
+    // hand-authored or come from another future source, so this has to be
+    // enforced here at the point of use, not just upstream.
+    htmlContent = sanitizeSlideHtml(htmlContent);
+    if (!htmlContent) return;
     await this.draw(
       () =>
         this.addWhiteboardElement({
