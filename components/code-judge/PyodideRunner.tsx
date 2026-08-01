@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { CodeEditor } from './CodeEditor';
 import type { CodeConfig } from '@/lib/types/widgets';
 import { PyodideJudgeRunner, type CaseReport, type JudgeReport } from '@/lib/code-judge/runner';
 import { diagnoseFailure, type DiagnosisResult } from '@/lib/code-judge/diagnose';
@@ -36,6 +36,23 @@ export function PyodideRunner({ exercise, onResult }: PyodideRunnerProps) {
   const [diagnosing, setDiagnosing] = useState(false);
   const [visibleHints, setVisibleHints] = useState(0);
   const runnerRef = useRef<PyodideJudgeRunner | null>(null);
+  const prevStarterRef = useRef(exercise.starterCode);
+  const [starterDrifted, setStarterDrifted] = useState(false);
+
+  // `code` only reads `exercise.starterCode` once, on mount (see useState
+  // above) — this keeps it in sync when a teacher edits starterCode
+  // afterwards, but only silently, when nothing has been typed yet (`code`
+  // still equals the previous starterCode). If it's already diverged, don't
+  // clobber it — surface an explicit opt-in reset instead.
+  useEffect(() => {
+    if (exercise.starterCode === prevStarterRef.current) return;
+    if (code === prevStarterRef.current) {
+      setCode(exercise.starterCode);
+    } else {
+      setStarterDrifted(true);
+    }
+    prevStarterRef.current = exercise.starterCode;
+  }, [exercise.starterCode, code]);
 
   useEffect(() => {
     const runner = new PyodideJudgeRunner();
@@ -70,30 +87,28 @@ export function PyodideRunner({ exercise, onResult }: PyodideRunnerProps) {
     }
   }, [code, exercise, onResult, running]);
 
-  const handleTab = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Tab') return;
-    e.preventDefault();
-    const target = e.currentTarget;
-    const { selectionStart, selectionEnd, value } = target;
-    const next = value.slice(0, selectionStart) + '    ' + value.slice(selectionEnd);
-    setCode(next);
-    requestAnimationFrame(() => {
-      target.selectionStart = target.selectionEnd = selectionStart + 4;
-    });
-  }, []);
-
   return (
     <div className="flex flex-col gap-4" id="kp-exercise">
       <p className="text-sm text-muted-foreground">{exercise.description}</p>
 
-      <Textarea
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        onKeyDown={handleTab}
-        spellCheck={false}
-        className="font-mono text-sm min-h-64 resize-y"
-        aria-label="Python code editor"
-      />
+      {starterDrifted && (
+        <div className="flex items-center justify-between rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
+          <span>起始代码已更新</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setCode(exercise.starterCode);
+              prevStarterRef.current = exercise.starterCode;
+              setStarterDrifted(false);
+            }}
+          >
+            重置为最新版
+          </Button>
+        </div>
+      )}
+
+      <CodeEditor value={code} onChange={setCode} ariaLabel="Python code editor" />
 
       <div className="flex items-center gap-3">
         <Button id="kp-exercise-run" onClick={handleRun} disabled={running}>

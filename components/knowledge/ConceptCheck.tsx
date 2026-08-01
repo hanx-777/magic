@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { Check } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import { gradeChoiceQuestions, toArray, type QuestionResult } from '@/lib/quiz/grading';
 import type { ConceptCheckQuestion } from '@/lib/kp/types';
@@ -20,6 +22,7 @@ export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] 
   const [results, setResults] = useState<QuestionResult[] | null>(null);
 
   const allAnswered = questions.every((q) => toArray(answers[q.id]).length > 0);
+  const answeredCount = questions.filter((q) => toArray(answers[q.id]).length > 0).length;
 
   const handleSelect = (question: ConceptCheckQuestion, value: string) => {
     if (results) return; // locked after submit
@@ -41,6 +44,16 @@ export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] 
 
   return (
     <div className="flex flex-col gap-5" id="kp-check">
+      {!results && (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              已答 {answeredCount} / {questions.length}
+            </span>
+          </div>
+          <Progress value={(answeredCount / questions.length) * 100} />
+        </div>
+      )}
       {questions.map((q, qi) => {
         const result = resultFor(q.id);
         const selected = toArray(answers[q.id]);
@@ -54,11 +67,14 @@ export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] 
                 const isSelected = selected.includes(opt.value);
                 const isCorrectOption = q.answer?.includes(opt.value);
                 return (
-                  <button
+                  <motion.button
                     key={opt.value}
                     type="button"
                     disabled={!!results}
                     onClick={() => handleSelect(q, opt.value)}
+                    whileTap={{ scale: 0.98 }}
+                    animate={result ? { scale: [1, 1.02, 1] } : undefined}
+                    transition={{ duration: 0.25 }}
                     className={cn(
                       'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors',
                       isSelected ? 'border-primary/50 bg-primary/5' : 'border-border hover:bg-muted/50',
@@ -89,16 +105,23 @@ export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] 
                       />
                     )}
                     <span>{opt.label}</span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
-            {result && (
-              <p className={cn('text-xs', result.correct ? 'text-emerald-600' : 'text-red-600')}>
-                {result.correct ? '回答正确' : '回答有误'}
-                {q.analysis ? ` — ${q.analysis}` : ''}
-              </p>
-            )}
+            <AnimatePresence>
+              {result && (
+                <motion.p
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className={cn('text-xs', result.correct ? 'text-emerald-600' : 'text-red-600')}
+                >
+                  {result.correct ? '回答正确' : '回答有误'}
+                  {q.analysis ? ` — ${q.analysis}` : ''}
+                </motion.p>
+              )}
+            </AnimatePresence>
           </div>
         );
       })}

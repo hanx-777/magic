@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { produce } from 'immer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TeachPreview } from '@/components/teach/TeachPreview';
+import { knowledgePointSchema } from '@/lib/kp/schema';
 import type { KnowledgePoint } from '@/lib/kp/types';
 
 type Phase = 'input' | 'generating' | 'preview' | 'publishing' | 'published';
@@ -25,6 +27,19 @@ export default function TeachPage() {
   const [module, setModule] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<KnowledgePoint | null>(null);
+
+  // Lets any nested editor mutate `draft` with a plain-looking recipe
+  // (`kp.explanation[i].markdown = text`) instead of hand-written spreads
+  // through nested arrays/objects, while still producing a fresh, immutable
+  // KnowledgePoint for React to re-render from.
+  const updateDraft = useCallback((recipe: (kp: KnowledgePoint) => void) => {
+    setDraft((prev) => (prev ? produce(prev, recipe) : prev));
+  }, []);
+
+  // Client-side gate before publish is even attempted — catches e.g. a field
+  // emptied out mid-edit with instant feedback instead of a round trip to
+  // /api/kp/publish, which re-validates the same schema server-side anyway.
+  const validation = useMemo(() => (draft ? knowledgePointSchema.safeParse(draft) : null), [draft]);
 
   const handleGenerate = async () => {
     setPhase('generating');
@@ -50,7 +65,7 @@ export default function TeachPage() {
   };
 
   const handlePublish = async () => {
-    if (!draft) return;
+    if (!draft || validation?.success === false) return;
     setPhase('publishing');
     setError(null);
     try {
@@ -137,7 +152,11 @@ export default function TeachPage() {
   return (
     <TeachPreview
       draft={draft}
+      onDraftChange={updateDraft}
       error={error}
+      validationError={
+        validation?.success === false ? (validation.error.issues[0]?.message ?? '内容有误，无法发布') : null
+      }
       onRegenerate={() => setPhase('input')}
       onPublish={handlePublish}
       publishing={phase === 'publishing'}

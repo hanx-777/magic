@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { KnowledgePointPage } from '@/components/knowledge/KnowledgePointPage';
+import { ModuleTabs } from '@/components/knowledge/ModuleTabs';
+import { TeacherNotesEditor } from './TeacherNotesEditor';
 import { LecturePlayer } from '@/components/lecture/LecturePlayer';
 import { cn } from '@/lib/utils';
 import type { KnowledgePoint } from '@/lib/kp/types';
@@ -11,7 +13,10 @@ type PreviewMode = 'student' | 'teacher';
 
 export interface TeachPreviewProps {
   draft: KnowledgePoint;
+  onDraftChange: (recipe: (kp: KnowledgePoint) => void) => void;
   error?: string | null;
+  /** Non-null when `draft` currently fails schema validation — blocks publish. */
+  validationError?: string | null;
   onRegenerate: () => void;
   onPublish: () => void;
   publishing?: boolean;
@@ -25,7 +30,15 @@ export interface TeachPreviewProps {
  * against already-generated content (e.g. app/dev/teach-preview-demo)
  * without spending a fresh LLM call on every check.
  */
-export function TeachPreview({ draft, error, onRegenerate, onPublish, publishing = false }: TeachPreviewProps) {
+export function TeachPreview({
+  draft,
+  onDraftChange,
+  error,
+  validationError,
+  onRegenerate,
+  onPublish,
+  publishing = false,
+}: TeachPreviewProps) {
   const [previewMode, setPreviewMode] = useState<PreviewMode>('student');
 
   return (
@@ -39,10 +52,13 @@ export function TeachPreview({ draft, error, onRegenerate, onPublish, publishing
           </p>
           <div className="flex items-center gap-2">
             {error && <span className="text-xs text-red-600">{error}</span>}
+            {!error && validationError && (
+              <span className="text-xs text-amber-600">{validationError}</span>
+            )}
             <Button variant="outline" size="sm" onClick={onRegenerate}>
               重新生成
             </Button>
-            <Button size="sm" onClick={onPublish} disabled={publishing}>
+            <Button size="sm" onClick={onPublish} disabled={publishing || !!validationError}>
               {publishing ? '发布中…' : '确认发布'}
             </Button>
           </div>
@@ -73,7 +89,7 @@ export function TeachPreview({ draft, error, onRegenerate, onPublish, publishing
 
       {previewMode === 'student' && (
         <div className="min-h-0 flex-1">
-          <KnowledgePointPage kp={draft} embedded />
+          <KnowledgePointPage kp={draft} embedded editable onDraftChange={onDraftChange} />
         </div>
       )}
 
@@ -93,28 +109,40 @@ export function TeachPreview({ draft, error, onRegenerate, onPublish, publishing
               </p>
             )}
 
-            <div className="flex flex-col gap-3 rounded-xl border border-dashed p-6">
-              <p className="text-xs font-semibold text-muted-foreground">仅教师可见，学生页面不会显示</p>
-              <div>
-                <p className="text-sm font-medium">常见误区</p>
-                <ul className="mt-1 flex flex-col gap-2 text-sm">
-                  {draft.teacherNotes.misconceptions.map((m, i) => (
-                    <li key={i} className="rounded-lg bg-muted/40 p-2.5">
-                      <p className="font-medium">{m.statement}</p>
-                      <p className="text-muted-foreground">为什么错：{m.whyWrong}</p>
-                      <p className="text-muted-foreground">如何纠正：{m.correction}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="text-sm font-medium">教学建议</p>
-                <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
-                  {draft.teacherNotes.suggestions.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ul>
-              </div>
+            <div className="rounded-xl border border-dashed p-6">
+              <p className="mb-3 text-xs font-semibold text-muted-foreground">仅教师可见，学生页面不会显示</p>
+              <ModuleTabs
+                preview={
+                  <div className="flex flex-col gap-4">
+                    <div>
+                      <p className="text-sm font-medium">常见误区</p>
+                      <ul className="mt-1 flex flex-col gap-2 text-sm">
+                        {draft.teacherNotes.misconceptions.map((m, i) => (
+                          <li key={i} className="rounded-lg bg-muted/40 p-2.5">
+                            <p className="font-medium">{m.statement}</p>
+                            <p className="text-muted-foreground">为什么错：{m.whyWrong}</p>
+                            <p className="text-muted-foreground">如何纠正：{m.correction}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">教学建议</p>
+                      <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
+                        {draft.teacherNotes.suggestions.map((s, i) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                }
+                editor={
+                  <TeacherNotesEditor
+                    notes={draft.teacherNotes}
+                    onChange={(next) => onDraftChange((kp) => void (kp.teacherNotes = next))}
+                  />
+                }
+              />
             </div>
           </div>
         </div>
