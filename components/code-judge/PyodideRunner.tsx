@@ -167,7 +167,9 @@ function CaseRow({ index, result }: { index: number; result: CaseReport }) {
           Case {index + 1}
           {result.isHidden ? ' (hidden)' : ''}
         </span>
-        <Badge className={VERDICT_CLASS[result.verdict]}>{result.verdict}</Badge>
+        <Badge data-testid="case-verdict" className={VERDICT_CLASS[result.verdict]}>
+          {result.verdict}
+        </Badge>
       </div>
       {!result.isHidden && !passed && (
         <div className="mt-2 grid gap-1 font-mono text-xs">

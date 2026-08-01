@@ -24,32 +24,64 @@ async function runCode(page: import('@playwright/test').Page, code: string) {
   await expect(page.locator('#kp-exercise-run')).toHaveText('Run', { timeout: 30000 });
 }
 
+/**
+ * Every module (讲解/概念检查/编程练习) now stays mounted in the DOM once
+ * visited — ModuleSwitcher toggles `visibility`, it never unmounts — so an
+ * unscoped page-wide text locator can match content in a *different*,
+ * currently-hidden module (e.g. "stack" in the lecture's explanation text
+ * case-insensitively contains "AC"). Scope every judge-result assertion to
+ * the exercise module's own root.
+ */
+function exercise(page: import('@playwright/test').Page) {
+  return page.locator('#kp-exercise');
+}
+
+/**
+ * Per-case verdict badges (`data-testid="case-verdict"`, exact text "AC" /
+ * "WA" / "RE" / "TLE") — NOT a loose `text=AC` locator. That would also
+ * match the code editor's own `<textarea>` (Playwright matches form-element
+ * text against their *value*, and the submitted solution's value contains
+ * "stack_in"/"stack_out" — "ac" is a case-insensitive substring of "st-AC-k")
+ * and the overall summary badge ("Ac"cepted also contains "ac").
+ */
+function caseVerdicts(page: import('@playwright/test').Page) {
+  return exercise(page).getByTestId('case-verdict');
+}
+
 test.describe('code judge — two-stack-queue', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/learn/two-stack-queue');
+    // The exercise is no longer always on screen — it's the "编程练习" module
+    // in KnowledgePointPage's full-screen module switcher (ModuleSwitcher),
+    // not part of one continuously-scrolling page. Jump straight to it via
+    // the expand-to-jump control rather than clicking "下一模块" twice, so
+    // this doesn't silently break if a knowledge point's module order or
+    // count ever changes.
+    await page.getByRole('button', { name: '展开全部模块' }).click();
+    await page.getByRole('button', { name: '编程练习', exact: true }).click();
   });
 
   test('correct solution is Accepted on every case, including the hidden one', async ({ page }) => {
     await runCode(page, SOLUTION);
-    await expect(page.getByText('Accepted', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('Accepted', { exact: false })).toBeVisible();
     // 3 visible cases + 1 hidden = 4 rows, all AC.
-    await expect(page.locator('text=AC')).toHaveCount(4);
+    await expect(caseVerdicts(page).filter({ hasText: 'AC' })).toHaveCount(4);
   });
 
   test('unimplemented starter code is Wrong Answer, not a spurious timeout', async ({ page }) => {
     // Starter code is the default textarea value — just click Run.
     await page.click('#kp-exercise-run');
     await expect(page.locator('#kp-exercise-run')).toHaveText('Run', { timeout: 30000 });
-    await expect(page.getByText('Wrong Answer', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('Wrong Answer', { exact: false })).toBeVisible();
   });
 
   test('a bug in one method fails only the case that exercises it', async ({ page }) => {
     await runCode(page, BUGGY_EMPTY);
-    await expect(page.getByText('Wrong Answer', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('Wrong Answer', { exact: false })).toBeVisible();
     // basic-order, peek-does-not-remove, and the hidden interleaved case are
     // unaffected by a broken empty() — only empty-check should fail.
-    await expect(page.locator('text=AC')).toHaveCount(3);
-    await expect(page.locator('text=WA')).toHaveCount(1);
+    await expect(caseVerdicts(page).filter({ hasText: 'AC' })).toHaveCount(3);
+    await expect(caseVerdicts(page).filter({ hasText: 'WA' })).toHaveCount(1);
   });
 
   test('running the same correct solution twice produces identical case verdicts', async ({ page }) => {
@@ -69,10 +101,10 @@ test.describe('code judge — two-stack-queue', () => {
     page,
   }) => {
     await runCode(page, INFINITE_LOOP);
-    await expect(page.getByText('Time Limit Exceeded', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('Time Limit Exceeded', { exact: false })).toBeVisible();
 
     // The worker was terminated and respawned — the page must still be usable.
     await runCode(page, SOLUTION);
-    await expect(page.getByText('Accepted', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('Accepted', { exact: false })).toBeVisible();
   });
 });

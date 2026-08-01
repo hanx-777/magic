@@ -29,8 +29,8 @@ export function TeachPreview({ draft, error, onRegenerate, onPublish, publishing
   const [previewMode, setPreviewMode] = useState<PreviewMode>('student');
 
   return (
-    <div className="flex flex-col gap-6 pb-16">
-      <div className="sticky top-0 z-10 flex flex-col gap-3 border-b bg-background/95 px-6 py-3 backdrop-blur">
+    <div className="flex h-dvh flex-col">
+      <div className="flex shrink-0 flex-col gap-3 border-b bg-background/95 px-6 py-3 backdrop-blur">
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
             {previewMode === 'student'
@@ -71,44 +71,50 @@ export function TeachPreview({ draft, error, onRegenerate, onPublish, publishing
         </div>
       </div>
 
-      {previewMode === 'student' && <KnowledgePointPage kp={draft} />}
+      {previewMode === 'student' && (
+        <div className="min-h-0 flex-1">
+          <KnowledgePointPage kp={draft} embedded />
+        </div>
+      )}
 
       {previewMode === 'teacher' && (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-10">
-          <header className="flex flex-col gap-1.5">
-            <p className="text-xs text-muted-foreground">{draft.module}</p>
-            <h1 className="text-2xl font-semibold">{draft.title}</h1>
-          </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-10">
+            <header className="flex flex-col gap-1.5">
+              <p className="text-xs text-muted-foreground">{draft.module}</p>
+              <h1 className="text-2xl font-semibold">{draft.title}</h1>
+            </header>
 
-          {draft.teacherLecture.scenes.length > 0 ? (
-            <LecturePlayer key={`${draft.id}-teacher`} scenes={draft.teacherLecture.scenes} />
-          ) : (
-            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-              这次生成没有产出教师端演示（不影响发布，学生端内容仍然完整）。
-            </p>
-          )}
+            {draft.teacherLecture.scenes.length > 0 ? (
+              <LecturePlayer key={`${draft.id}-teacher`} scenes={draft.teacherLecture.scenes} />
+            ) : (
+              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                这次生成没有产出教师端演示（不影响发布，学生端内容仍然完整）。
+              </p>
+            )}
 
-          <div className="flex flex-col gap-3 rounded-xl border border-dashed p-6">
-            <p className="text-xs font-semibold text-muted-foreground">仅教师可见，学生页面不会显示</p>
-            <div>
-              <p className="text-sm font-medium">常见误区</p>
-              <ul className="mt-1 flex flex-col gap-2 text-sm">
-                {draft.teacherNotes.misconceptions.map((m, i) => (
-                  <li key={i} className="rounded-lg bg-muted/40 p-2.5">
-                    <p className="font-medium">{m.statement}</p>
-                    <p className="text-muted-foreground">为什么错：{m.whyWrong}</p>
-                    <p className="text-muted-foreground">如何纠正：{m.correction}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <p className="text-sm font-medium">教学建议</p>
-              <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
-                {draft.teacherNotes.suggestions.map((s, i) => (
-                  <li key={i}>{s}</li>
-                ))}
-              </ul>
+            <div className="flex flex-col gap-3 rounded-xl border border-dashed p-6">
+              <p className="text-xs font-semibold text-muted-foreground">仅教师可见，学生页面不会显示</p>
+              <div>
+                <p className="text-sm font-medium">常见误区</p>
+                <ul className="mt-1 flex flex-col gap-2 text-sm">
+                  {draft.teacherNotes.misconceptions.map((m, i) => (
+                    <li key={i} className="rounded-lg bg-muted/40 p-2.5">
+                      <p className="font-medium">{m.statement}</p>
+                      <p className="text-muted-foreground">为什么错：{m.whyWrong}</p>
+                      <p className="text-muted-foreground">如何纠正：{m.correction}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="text-sm font-medium">教学建议</p>
+                <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
+                  {draft.teacherNotes.suggestions.map((s, i) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ul>
+              </div>
             </div>
           </div>
         </div>

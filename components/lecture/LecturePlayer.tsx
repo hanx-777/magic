@@ -18,7 +18,22 @@ import { patchHtmlForIframe } from '@/lib/lecture/patch-html';
  * An 'interactive' scene renders as one sandboxed Ultra Interaction widget
  * instead of a slide.
  */
-export function LecturePlayer({ scenes, className }: { scenes: LectureScene[]; className?: string }) {
+export interface LecturePlayerProps {
+  scenes: LectureScene[];
+  className?: string;
+  /**
+   * Whether this player is the one currently on screen. Defaults to `true`
+   * so existing callers are unaffected. Pass `false` when a host (e.g.
+   * ModuleSwitcher) keeps this component mounted-but-hidden after switching
+   * away from it — the playback engine's auto-advance loop has no idea it's
+   * invisible and would otherwise keep stepping forward in the background,
+   * so a student who left mid-playback would return to find the lecture
+   * several slides further along than where they left it.
+   */
+  active?: boolean;
+}
+
+export function LecturePlayer({ scenes, className, active = true }: LecturePlayerProps) {
   const [spotlight, setSpotlight] = useState<{ elementId: string; dimOpacity: number } | null>(null);
   const [laser, setLaser] = useState<{ elementId: string; color: string } | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
@@ -60,6 +75,10 @@ export function LecturePlayer({ scenes, className }: { scenes: LectureScene[]; c
     });
     return () => engine.setWidgetMessageCallback(null);
   }, [engine]);
+
+  useEffect(() => {
+    if (!active) engine.pause();
+  }, [active, engine]);
 
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
   const currentScene = engine.currentScene;
