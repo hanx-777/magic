@@ -1,0 +1,1699 @@
+{
+  "schemaVersion": 1,
+  "id": "binary-search",
+  "title": "二分查找",
+  "module": "查找算法",
+  "difficulty": 2,
+  "prerequisites": [
+    "数组与列表基础",
+    "循环与条件语句",
+    "时间复杂度分析初步"
+  ],
+  "status": "published",
+  "studentLecture": {
+    "scenes": [
+      {
+        "id": "s1",
+        "stageId": "binary-search",
+        "title": "什么是二分查找",
+        "order": 0,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "s1-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "t1",
+                "type": "text",
+                "left": 60,
+                "top": 40,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "<p style=\"font-size:34px\"><strong>二分查找：每次砍掉一半的查找</strong></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "t2",
+                "type": "text",
+                "left": 60,
+                "top": 110,
+                "width": 880,
+                "height": 50,
+                "rotate": 0,
+                "content": "<p style=\"font-size:22px\">前提：数组必须<strong>有序</strong>（升序或降序），这是二分查找能成立的根本条件。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "a0",
+                "type": "shape",
+                "left": 80,
+                "top": 220,
+                "width": 100,
+                "height": 70,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">1</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a1",
+                "type": "shape",
+                "left": 190,
+                "top": 220,
+                "width": 100,
+                "height": 70,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">3</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a2",
+                "type": "shape",
+                "left": 300,
+                "top": 220,
+                "width": 100,
+                "height": 70,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">5</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a3",
+                "type": "shape",
+                "left": 410,
+                "top": 220,
+                "width": 100,
+                "height": 70,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#e09a5c",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">7</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a4",
+                "type": "shape",
+                "left": 520,
+                "top": 220,
+                "width": 100,
+                "height": 70,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">9</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a5",
+                "type": "shape",
+                "left": 630,
+                "top": 220,
+                "width": 100,
+                "height": 70,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">11</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a6",
+                "type": "shape",
+                "left": 740,
+                "top": 220,
+                "width": 100,
+                "height": 70,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">13</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "idx",
+                "type": "text",
+                "left": 80,
+                "top": 300,
+                "width": 760,
+                "height": 30,
+                "rotate": 0,
+                "content": "<p style=\"font-size:16px\">下标　　0　　　　　1　　　　　2　　　　　3　　　　　4　　　　　5　　　　　6</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "t3",
+                "type": "text",
+                "left": 60,
+                "top": 360,
+                "width": 880,
+                "height": 90,
+                "rotate": 0,
+                "content": "<p style=\"font-size:22px\">核心思想：取<strong>中间元素</strong>与目标比较 → 目标只可能在一半里 → 直接把另一半<strong>扔掉</strong>。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "t4",
+                "type": "text",
+                "left": 60,
+                "top": 460,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "<p style=\"font-size:20px\">每比较一次，搜索区间就缩小一半——这就是它快的原因。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "s1-a0",
+            "type": "speech",
+            "text": "今天我们学习二分查找。它解决的问题是：在一个已经排好序的数组里，快速找到目标值的位置。"
+          },
+          {
+            "id": "s1-a1",
+            "type": "spotlight",
+            "elementId": "a0",
+            "dimOpacity": 0.5
+          },
+          {
+            "id": "s1-a2",
+            "type": "speech",
+            "text": "看这个升序数组：1 到 13，共 7 个元素，下标从 0 到 6。注意，有序是二分查找的前提，没有这一条，一切都无从谈起。"
+          },
+          {
+            "id": "s1-a3",
+            "type": "laser",
+            "elementId": "a3"
+          },
+          {
+            "id": "s1-a4",
+            "type": "speech",
+            "text": "核心思想就一句话：每次取区间中间那个元素跟目标比较。如果它小了，目标只可能在右边，左边一半直接扔掉；如果它大了，右边一半扔掉。"
+          },
+          {
+            "id": "s1-a5",
+            "type": "spotlight",
+            "elementId": "t4",
+            "dimOpacity": 0.4
+          },
+          {
+            "id": "s1-a6",
+            "type": "speech",
+            "text": "所以每比较一次，搜索范围就减半。这个'砍一半'的动作，就是二分查找高效的本质。"
+          }
+        ]
+      },
+      {
+        "id": "s2",
+        "stageId": "binary-search",
+        "title": "算法四步走",
+        "order": 1,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "s2-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "t1",
+                "type": "text",
+                "left": 60,
+                "top": 40,
+                "width": 880,
+                "height": 55,
+                "rotate": 0,
+                "content": "<p style=\"font-size:32px\"><strong>二分查找的算法步骤</strong></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "s1t",
+                "type": "text",
+                "left": 80,
+                "top": 120,
+                "width": 840,
+                "height": 70,
+                "rotate": 0,
+                "content": "<p style=\"font-size:22px\"><strong>① 初始化</strong>　<code>left = 0</code>，<code>right = len(arr) - 1</code>，搜索区间为闭区间 [left, right]</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "s2t",
+                "type": "text",
+                "left": 80,
+                "top": 200,
+                "width": 840,
+                "height": 70,
+                "rotate": 0,
+                "content": "<p style=\"font-size:22px\"><strong>② 取中点</strong>　当 <code>left &lt;= right</code> 时，<code>mid = (left + right) // 2</code></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "s3t",
+                "type": "text",
+                "left": 80,
+                "top": 280,
+                "width": 840,
+                "height": 120,
+                "rotate": 0,
+                "content": "<p style=\"font-size:22px\"><strong>③ 比较收缩</strong>　相等 → 返回 mid；<code>arr[mid] &lt; target</code> → <code>left = mid + 1</code>；<code>arr[mid] &gt; target</code> → <code>right = mid - 1</code></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "s4t",
+                "type": "text",
+                "left": 80,
+                "top": 410,
+                "width": 840,
+                "height": 70,
+                "rotate": 0,
+                "content": "<p style=\"font-size:22px\"><strong>④ 找不到</strong>　循环结束仍未命中，返回 <code>-1</code></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "badge",
+                "type": "shape",
+                "left": 700,
+                "top": 480,
+                "width": 220,
+                "height": 50,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">区间每轮减半</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "s2-a0",
+            "type": "speech",
+            "text": "把思想落成代码，一共四步。我们逐步看。"
+          },
+          {
+            "id": "s2-a1",
+            "type": "spotlight",
+            "elementId": "s1t",
+            "dimOpacity": 0.6
+          },
+          {
+            "id": "s2-a2",
+            "type": "speech",
+            "text": "第一步，用两个指针 left 和 right 圈出当前的搜索区间。我们约定它是闭区间，两端都包含在内，这个约定后面写边界条件时要记住。"
+          },
+          {
+            "id": "s2-a3",
+            "type": "spotlight",
+            "elementId": "s2t",
+            "dimOpacity": 0.6
+          },
+          {
+            "id": "s2-a4",
+            "type": "speech",
+            "text": "第二步，只要区间还没空——也就是 left 小于等于 right——就取中间位置 mid，用整数除法向下取整。"
+          },
+          {
+            "id": "s2-a5",
+            "type": "spotlight",
+            "elementId": "s3t",
+            "dimOpacity": 0.6
+          },
+          {
+            "id": "s2-a6",
+            "type": "speech",
+            "text": "第三步是关键：比较 arr[mid] 和目标。相等就返回；mid 处的值偏小，说明目标在右边，把 left 挪到 mid 加一；偏大就把 right 挪到 mid 减一。注意都是跳过 mid 本身，因为 mid 已经检查过了。"
+          },
+          {
+            "id": "s2-a7",
+            "type": "spotlight",
+            "elementId": "s4t",
+            "dimOpacity": 0.6
+          },
+          {
+            "id": "s2-a8",
+            "type": "speech",
+            "text": "第四步，如果区间收缩到空还没找到，说明目标不存在，返回负一。下面我们通过一个互动模拟，亲手把这个过程跑一遍。"
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "stageId": "binary-search",
+        "title": "动手模拟：二分查找跑一遍",
+        "order": 2,
+        "type": "interactive",
+        "content": {
+          "type": "interactive",
+          "html": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">\n<title>二分查找过程模拟</title>\n<script src=\"https://cdn.tailwindcss.com\"></script>\n<style>\n  body { font-family: \"PingFang SC\", \"Microsoft YaHei\", sans-serif; background: #0f172a; color: #e2e8f0; }\n  input[type=range] { width: 100%; height: 44px; touch-action: manipulation; accent-color: #8b5cf6; }\n  input[type=range]::-webkit-slider-thumb { width: 26px; height: 26px; }\n  .btn { min-height: 44px; touch-action: manipulation; transition: all .2s; }\n  .btn:active { transform: scale(0.96); }\n  .seg-btn.active { background: #8b5cf6; color: #fff; }\n  .log-item { animation: fadeIn .3s; }\n  #log-box::-webkit-scrollbar { width: 6px; }\n  #log-box::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }\n</style>\n</head>\n<body class=\"min-h-screen\">\n\n<script type=\"application/json\" id=\"widget-config\">\n{\n  \"type\": \"simulation\",\n  \"concept\": \"binary_search\",\n  \"description\": \"在升序数组上模拟二分查找，观察 left、right、mid 指针移动与搜索区间每轮减半的过程\",\n  \"variables\": [\n    { \"name\": \"target\", \"label\": \"目标值\", \"min\": 1, \"max\": 14, \"default\": 11, \"unit\": \"\" },\n    { \"name\": \"speed\", \"label\": \"播放速度\", \"min\": 1, \"max\": 3, \"default\": 2, \"unit\": \"\" }\n  ],\n  \"presets\": [\n    { \"name\": \"查找 11（两轮命中）\", \"variables\": { \"target\": 11 } },\n    { \"name\": \"查找 1（左端点）\", \"variables\": { \"target\": 1 } },\n    { \"name\": \"查找 4（查找失败）\", \"variables\": { \"target\": 4 } },\n    { \"name\": \"查找 14（右端之外）\", \"variables\": { \"target\": 14 } }\n  ]\n}\n</script>\n\n<div class=\"flex flex-col md:flex-row min-h-screen\">\n\n  <!-- 控制面板 -->\n  <div id=\"controls\" class=\"w-full md:w-80 shrink-0 bg-slate-800/90 border-b md:border-b-0 md:border-r border-slate-700 overflow-y-auto max-h-[42vh] md:max-h-screen\">\n    <div class=\"p-4 space-y-5\">\n      <div class=\"flex items-center justify-between\">\n        <h1 class=\"text-lg font-bold text-violet-300\">🔍 二分查找模拟</h1>\n        <button onclick=\"toggleControls()\" class=\"md:hidden btn px-3 py-1 text-xs bg-slate-700 rounded-lg\">收起</button>\n      </div>\n\n      <div>\n        <label for=\"target-slider\" class=\"text-sm text-slate-300 flex justify-between\">\n          <span>目标值 target</span>\n          <span id=\"target-display\" class=\"font-mono text-violet-300 font-bold\">11</span>\n        </label>\n        <input id=\"target-slider\" type=\"range\" min=\"1\" max=\"14\" step=\"1\" value=\"11\" aria-label=\"目标值\">\n      </div>\n\n      <div>\n        <span class=\"text-sm text-slate-300 block mb-2\">播放速度</span>\n        <div id=\"speed-group\" class=\"grid grid-cols-3 gap-2\">\n          <button data-speed=\"1\" class=\"seg-btn btn rounded-lg bg-slate-700 text-sm\">慢</button>\n          <button data-speed=\"2\" class=\"seg-btn btn rounded-lg bg-slate-700 text-sm active\">中</button>\n          <button data-speed=\"3\" class=\"seg-btn btn rounded-lg bg-slate-700 text-sm\">快</button>\n        </div>\n      </div>\n\n      <div class=\"grid grid-cols-2 gap-2\">\n        <button id=\"main-btn\" onclick=\"handleMainButton()\" class=\"btn rounded-lg bg-violet-600 hover:bg-violet-500 font-bold col-span-2\">▶ 启动自动播放</button>\n        <button id=\"step-btn\" onclick=\"stepOnce()\" class=\"btn rounded-lg bg-sky-600 hover:bg-sky-500 text-sm\">⏭ 单步执行</button>\n        <button id=\"reset-btn\" onclick=\"resetSimulation()\" class=\"btn rounded-lg bg-slate-600 hover:bg-slate-500 text-sm\">↺ 重置</button>\n      </div>\n\n      <div>\n        <span class=\"text-sm text-slate-300 block mb-2\">快捷场景</span>\n        <div id=\"presets\" class=\"grid grid-cols-2 gap-2\">\n          <button onclick=\"applyPreset(11)\" class=\"btn rounded-lg bg-slate-700 hover:bg-slate-600 text-xs px-1\">11（两轮命中）</button>\n          <button onclick=\"applyPreset(1)\" class=\"btn rounded-lg bg-slate-700 hover:bg-slate-600 text-xs px-1\">1（左端点）</button>\n          <button onclick=\"applyPreset(4)\" class=\"btn rounded-lg bg-slate-700 hover:bg-slate-600 text-xs px-1\">4（查找失败）</button>\n          <button onclick=\"applyPreset(14)\" class=\"btn rounded-lg bg-slate-700 hover:bg-slate-600 text-xs px-1\">14（超出范围）</button>\n        </div>\n      </div>\n\n      <!-- 状态面板 -->\n      <div id=\"status-panel\" class=\"rounded-xl bg-slate-900/70 p-3 text-sm space-y-1 font-mono\">\n        <div>状态：<span id=\"state-display\" class=\"text-amber-300\">就绪</span></div>\n        <div>left = <span id=\"left-display\" class=\"text-emerald-400\">0</span>　right = <span id=\"right-display\" class=\"text-rose-400\">6</span></div>\n        <div>mid = <span id=\"mid-display\" class=\"text-amber-300\">-</span></div>\n        <div>比较次数：<span id=\"cmp-display\" class=\"text-sky-300\">0</span>　顺序查找需：<span id=\"seq-display\" class=\"text-slate-400\">-</span></div>\n      </div>\n\n      <!-- 日志 -->\n      <div>\n        <span class=\"text-sm text-slate-300 block mb-1\">查找日志</span>\n        <div id=\"log-box\" class=\"h-36 md:h-48 overflow-y-auto rounded-xl bg-slate-900/70 p-2 text-xs space-y-1 font-mono\">\n          <div class=\"text-slate-500\">等待开始…</div>\n        </div>\n      </div>\n\n      <p class=\"text-xs text-slate-500\">快捷键：空格 = 播放/暂停，S = 单步，R = 重置</p>\n    </div>\n  </div>\n\n  <!-- 画布区域 -->\n  <div class=\"flex-1 min-h-[320px] relative\">\n    <canvas id=\"canvas\" class=\"absolute inset-0 w-full h-full\" style=\"touch-action:none\"></canvas>\n    <div id=\"end-banner\" class=\"absolute top-4 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full text-sm font-bold hidden shadow-lg\"></div>\n  </div>\n</div>\n\n<script>\nconst ARR = [1, 3, 5, 7, 9, 11, 13];\nconst canvas = document.getElementById('canvas');\nconst ctx = canvas.getContext('2d');\n\nconst state = {\n  target: 11, speed: 2,\n  left: 0, right: ARR.length - 1, mid: -1,\n  cmpCount: 0, phase: 'idle', // idle | compare | narrow | found | fail\n  running: false, ended: false,\n  result: null, resultIndex: -1,\n  eliminated: new Set(),\n  animT: 0, lastPhase: 'idle', timer: null\n};\n\nconst COLORS = { left: '#34d399', right: '#fb7185', mid: '#fbbf24' };\n\nfunction speedMs() { return [1400, 900, 450][state.speed - 1]; }\n\n/* ---------- 布局与绘制 ---------- */\nfunction resize() {\n  const r = canvas.parentElement.getBoundingClientRect();\n  const dpr = window.devicePixelRatio || 1;\n  canvas.width = r.width * dpr; canvas.height = r.height * dpr;\n  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);\n  draw();\n}\nwindow.addEventListener('resize', resize);\n\nfunction cellGeom() {\n  const w = canvas.clientWidth, h = canvas.clientHeight;\n  const n = ARR.length;\n  const pad = 24;\n  const cellW = Math.min(72, (w - pad * 2) / n);\n  const cellH = Math.min(64, cellW);\n  const totalW = cellW * n;\n  const x0 = (w - totalW) / 2;\n  const y0 = Math.max(70, h / 2 - cellH / 2 - 20);\n  return { x0, y0, cellW, cellH };\n}\n\nfunction draw() {\n  const w = canvas.clientWidth, h = canvas.clientHeight;\n  ctx.clearRect(0, 0, w, h);\n  const { x0, y0, cellW, cellH } = cellGeom();\n\n  // 当前搜索区间背景\n  if (!state.ended || state.phase === 'found') {\n    ctx.fillStyle = 'rgba(139,92,246,0.10)';\n    const lx = x0 + state.left * cellW, rx = x0 + (state.right + 1) * cellW;\n    if (state.right >= state.left) ctx.fillRect(lx, y0 - 8, rx - lx, cellH + 16);\n  }\n\n  const bounce = Math.sin(state.animT / 8) * 4; // 指针弹跳动画\n\n  for (let i = 0; i < ARR.length; i++) {\n    const x = x0 + i * cellW, y = y0;\n    const eliminated = state.eliminated.has(i);\n    const isMid = state.mid === i && (state.phase === 'compare' || state.phase === 'found');\n    const isFound = state.phase === 'found' && state.resultIndex === i;\n    const inRange = i >= state.left && i <= state.right;\n\n    // 单元格\n    let fill = '#1e293b', stroke = '#475569', txt = '#e2e8f0';\n    if (eliminated) { fill = '#0f172a'; stroke = '#334155'; txt = '#475569'; }\n    if (isMid) { fill = 'rgba(251,191,36,0.25)'; stroke = COLORS.mid; txt = '#fde68a'; }\n    if (isFound) { fill = 'rgba(52,211,153,0.35)'; stroke = '#34d399'; txt = '#a7f3d0'; }\n\n    ctx.fillStyle = fill;\n    ctx.strokeStyle = stroke;\n    ctx.lineWidth = isMid || isFound ? 3 : 1.5;\n    roundRect(x + 2, y, cellW - 4, cellH, 10);\n    ctx.fill(); ctx.stroke();\n\n    ctx.fillStyle = txt;\n    ctx.font = 'bold ' + Math.min(22, cellW * 0.32) + 'px ui-monospace, monospace';\n    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';\n    ctx.fillText(ARR[i], x + cellW / 2, y + cellH / 2);\n\n    // 下标\n    ctx.fillStyle = eliminated ? '#334155' : '#94a3b8';\n    ctx.font = '12px ui-monospace, monospace';\n    ctx.fillText('下标 ' + i, x + cellW / 2, y + cellH + 18);\n  }\n\n  // 指针（上方）\n  drawPointer('left', state.left, x0, y0, cellW, -26, COLORS.left, 'L');\n  drawPointer('right', state.right, x0, y0, cellW, -26, COLORS.right, 'R');\n  if (state.mid >= 0 && state.phase !== 'idle' && state.phase !== 'narrow') {\n    drawPointer('mid', state.mid, x0, y0, cellW, -52 - bounce, COLORS.mid, 'M');\n  }\n\n  // 标题信息\n  ctx.fillStyle = '#94a3b8';\n  ctx.font = '13px sans-serif';\n  ctx.textAlign = 'center';\n  ctx.fillText('升序数组 a[7]，查找目标 ' + state.target + '，mid = (left + right) // 2', w / 2, 24);\n}\n\nfunction roundRect(x, y, w, h, r) {\n  ctx.beginPath();\n  ctx.moveTo(x + r, y);\n  ctx.arcTo(x + w, y, x + w, y + h, r);\n  ctx.arcTo(x + w, y + h, x, y + h, r);\n  ctx.arcTo(x, y + h, x, y, r);\n  ctx.arcTo(x, y, x + w, y, r);\n  ctx.closePath();\n}\n\nfunction drawPointer(kind, idx, x0, y0, cellW, dy, color, label) {\n  const cx = x0 + idx * cellW + cellW / 2;\n  const tipY = y0 + dy;\n  ctx.fillStyle = color;\n  ctx.beginPath();\n  ctx.moveTo(cx, tipY + 12);\n  ctx.lineTo(cx - 8, tipY - 2);\n  ctx.lineTo(cx + 8, tipY - 2);\n  ctx.closePath(); ctx.fill();\n  ctx.font = 'bold 12px sans-serif';\n  ctx.textAlign = 'center';\n  ctx.fillText(kind + '=' + idx, cx, tipY - 10);\n}\n\n/* ---------- 动画循环（指针弹跳） ---------- */\nfunction loop() {\n  state.animT++;\n  draw();\n  requestAnimationFrame(loop);\n}\n\n/* ---------- 二分查找步骤 ---------- */\nfunction computeStep() {\n  // 返回当前阶段应做的操作说明\n  if (state.left > state.right) return { type: 'fail' };\n  if (state.phase === 'idle' || state.phase === 'narrow' || state.phase === 'compare') {\n    if (state.phase !== 'compare') {\n      const mid = Math.floor((state.left + state.right) / 2);\n      return { type: 'pick', mid };\n    }\n    const mid = state.mid;\n    const v = ARR[mid];\n    if (v === state.target) return { type: 'found', mid };\n    if (v < state.target) return { type: 'goRight', mid };\n    return { type: 'goLeft', mid };\n  }\n  return null;\n}\n\nfunction stepOnce() {\n  if (state.ended) return;\n  pauseAuto();\n  const s = computeStep();\n  applyStep(s);\n}\n\nfunction applyStep(s) {\n  if (!s) return;\n  if (s.type === 'fail') {\n    state.phase = 'fail'; state.ended = true; state.result = -1;\n    log('left(' + state.left + ') > right(' + state.right + ')，区间为空，查找失败，返回 -1', 'text-rose-400');\n    onEnd(false);\n  } else if (s.type === 'pick') {\n    state.mid = s.mid; state.phase = 'compare'; state.cmpCount++;\n    log('mid = (' + state.left + ' + ' + state.right + ') // 2 = ' + s.mid + '，比较 a[' + s.mid + ']=' + ARR[s.mid] + ' 与 ' + state.target, 'text-amber-300');\n  } else if (s.type === 'found') {\n    state.phase = 'found'; state.ended = true; state.result = s.mid; state.resultIndex = s.mid;\n    log('✔ a[' + s.mid + '] = ' + state.target + '，命中！返回下标 ' + s.mid + '，共比较 ' + state.cmpCount + ' 次', 'text-emerald-400 font-bold');\n    onEnd(true);\n  } else if (s.type === 'goRight') {\n    log(ARR[s.mid] + ' < ' + state.target + ' → 舍弃左半，left = mid + 1 = ' + (s.mid + 1), 'text-sky-300');\n    for (let i = state.left; i <= s.mid; i++) state.eliminated.add(i);\n    state.left = s.mid + 1; state.phase = 'narrow';\n  } else if (s.type === 'goLeft') {\n    log(ARR[s.mid] + ' > ' + state.target + ' → 舍弃右半，right = mid - 1 = ' + (s.mid - 1), 'text-sky-300');\n    for (let i = s.mid; i <= state.right; i++) state.eliminated.add(i);\n    state.right = s.mid - 1; state.phase = 'narrow';\n  }\n  updateDisplays();\n  if (state.running && !state.ended) scheduleNext();\n}\n\nfunction scheduleNext() {\n  clearTimeout(state.timer);\n  state.timer = setTimeout(() => {\n    if (state.running && !state.ended) applyStep(computeStep());\n  }, speedMs());\n}\n\nfunction startAuto() {\n  if (state.ended) resetSimulation();\n  state.running = true;\n  document.getElementById('state-display').textContent = '自动播放中';\n  document.getElementById('state-display').className = 'text-emerald-400';\n  updateMainBtn('⏸ 暂停');\n  scheduleNext();\n}\n\nfunction pauseAuto() {\n  state.running = false;\n  clearTimeout(state.timer);\n  if (!state.ended) {\n    document.getElementById('state-display').textContent = '已暂停';\n    document.getElementById('state-display').className = 'text-amber-300';\n    updateMainBtn('▶ 继续播放');\n  }\n}\n\nfunction handleMainButton() {\n  if (state.ended) { resetSimulation(); startAuto(); }\n  else if (state.running) pauseAuto();\n  else startAuto();\n}\n\nfunction onEnd(found) {\n  state.running = false;\n  clearTimeout(state.timer);\n  const sd = document.getElementById('state-display');\n  sd.textContent = found ? '查找成功 ✔' : '查找失败 ✘';\n  sd.className = found ? 'text-emerald-400' : 'text-rose-400';\n  updateMainBtn('↺ 重新开始');\n  const banner = document.getElementById('end-banner');\n  banner.classList.remove('hidden');\n  if (found) {\n    banner.className = 'absolute top-4 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full text-sm font-bold shadow-lg bg-emerald-600 text-white';\n    banner.textContent = '✔ 命中下标 ' + state.resultIndex + '，仅比较 ' + state.cmpCount + ' 次（顺序查找需 ' + (state.resultIndex + 1) + ' 次）';\n    document.getElementById('seq-display').textContent = (state.resultIndex + 1) + ' 次';\n  } else {\n    banner.className = 'absolute top-4 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full text-sm font-bold shadow-lg bg-rose-600 text-white';\n    banner.textContent = '✘ 未找到 ' + state.target + '，返回 -1（比较 ' + state.cmpCount + ' 次）';\n    document.getElementById('seq-display').textContent = '7 次（找完才知道）';\n  }\n  document.getElementById('reset-btn').classList.add('ring-2', 'ring-violet-400');\n}\n\nfunction resetSimulation() {\n  clearTimeout(state.timer);\n  state.left = 0; state.right = ARR.length - 1; state.mid = -1;\n  state.cmpCount = 0; state.phase = 'idle';\n  state.running = false; state.ended = false;\n  state.result = null; state.resultIndex = -1;\n  state.eliminated = new Set();\n  document.getElementById('log-box').innerHTML = '<div class=\"text-slate-500\">等待开始…</div>';\n  document.getElementById('end-banner').classList.add('hidden');\n  document.getElementById('reset-btn').classList.remove('ring-2', 'ring-violet-400');\n  document.getElementById('state-display').textContent = '就绪';\n  document.getElementById('state-display').className = 'text-amber-300';\n  document.getElementById('seq-display').textContent = '-';\n  updateMainBtn('▶ 启动自动播放');\n  updateDisplays();\n}\n\nfunction updateMainBtn(text) {\n  document.getElementById('main-btn').textContent = text;\n}\n\nfunction updateDisplays() {\n  document.getElementById('left-display').textContent = state.left;\n  document.getElementById('right-display').textContent = state.right;\n  document.getElementById('mid-display').textContent = state.mid >= 0 ? state.mid : '-';\n  document.getElementById('cmp-display').textContent = state.cmpCount;\n  draw();\n}\n\nfunction log(msg, cls) {\n  const box = document.getElementById('log-box');\n  if (box.querySelector('.text-slate-500')) box.innerHTML = '';\n  const d = document.createElement('div');\n  d.className = 'log-item ' + (cls || '');\n  d.textContent = '▸ ' + msg;\n  box.appendChild(d);\n  box.scrollTop = box.scrollHeight;\n}\n\n/* ---------- 控件 ---------- */\ndocument.getElementById('target-slider').addEventListener('input', function () {\n  state.target = +this.value;\n  document.getElementById('target-display').textContent = this.value;\n  resetSimulation();\n});\n\ndocument.querySelectorAll('#speed-group .seg-btn').forEach(btn => {\n  btn.addEventListener('click', () => {\n    document.querySelectorAll('#speed-group .seg-btn').forEach(b => b.classList.remove('active'));\n    btn.classList.add('active');\n    state.speed = +btn.dataset.speed;\n  });\n});\n\nfunction applyPreset(t) {\n  document.getElementById('target-slider').value = t;\n  state.target = t;\n  document.getElementById('target-display').textContent = t;\n  resetSimulation();\n}\n\nfunction toggleControls() {\n  const c = document.getElementById('controls');\n  const hidden = c.classList.toggle('hidden');\n  if (!hidden) c.classList.add('md:block');\n  setTimeout(resize, 50);\n}\n\nwindow.addEventListener('keydown', e => {\n  if (e.code === 'Space') { e.preventDefault(); handleMainButton(); }\n  if (e.key === 'r' || e.key === 'R') resetSimulation();\n  if (e.key === 's' || e.key === 'S') stepOnce();\n});\n\n/* ---------- postMessage 监听 ---------- */\nwindow.addEventListener('message', function (event) {\n  const { type, target, state: st, content } = event.data || {};\n  switch (type) {\n    case 'SET_WIDGET_STATE':\n      if (st) {\n        Object.entries(st).forEach(([key, value]) => {\n          if (key === 'target') {\n            const slider = document.getElementById('target-slider');\n            slider.value = value;\n            slider.dispatchEvent(new Event('input', { bubbles: true }));\n          } else if (key === 'speed') {\n            const btn = document.querySelector('[data-speed=\"' + value + '\"]');\n            if (btn) btn.click();\n          }\n        });\n      }\n      break;\n    case 'HIGHLIGHT_ELEMENT': {\n      const el = document.querySelector(target);\n      if (el) {\n        el.style.outline = '3px solid rgba(139,92,246,0.8)';\n        el.style.outlineOffset = '4px';\n        el.style.animation = 'pulse-highlight 2s infinite';\n        setTimeout(() => { el.style.outline = ''; el.style.animation = ''; }, 3000);\n      }\n      break;\n    }\n    case 'ANNOTATE_ELEMENT': {\n      const el = document.querySelector(target);\n      if (el && content) {\n        const rect = el.getBoundingClientRect();\n        const tip = document.createElement('div');\n        tip.style.cssText = 'position:fixed;top:' + (rect.top - 40) + 'px;left:' + rect.left + 'px;background:rgba(139,92,246,0.95);color:white;padding:8px 12px;border-radius:8px;font-size:14px;z-index:1000;animation:fadeIn 0.3s;';\n        tip.textContent = content;\n        document.body.appendChild(tip);\n        setTimeout(() => tip.remove(), 4000);\n      }\n      break;\n    }\n    case 'REVEAL_ELEMENT': {\n      const el = document.querySelector(target);\n      if (el) { el.style.display = ''; el.style.opacity = '1'; }\n      break;\n    }\n  }\n});\n\nconst animStyle = document.createElement('style');\nanimStyle.textContent = '@keyframes pulse-highlight{0%,100%{outline-color:rgba(139,92,246,0.8)}50%{outline-color:rgba(139,92,246,0.4)}}@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}';\ndocument.head.appendChild(animStyle);\n\n/* ---------- 初始化 ---------- */\nresize();\nrequestAnimationFrame(loop);\n</script>\n</body>\n</html>",
+          "widgetType": "simulation"
+        },
+        "actions": [
+          {
+            "id": "s3-a0",
+            "type": "speech",
+            "text": "这里有一个二分查找的模拟器。数组就是我们刚看的 1 到 13，现在默认目标是 11。"
+          },
+          {
+            "id": "s3-a1",
+            "type": "widget_highlight",
+            "target": ".mid-pointer",
+            "content": "关注 mid 指针的位置"
+          },
+          {
+            "id": "s3-a2",
+            "type": "speech",
+            "text": "点单步执行：第一轮 left=0、right=6，mid 落在 3，arr[3]=7 小于 11，于是 left 跳到 4，左半边全部排除。"
+          },
+          {
+            "id": "s3-a3",
+            "type": "speech",
+            "text": "再点一步：第二轮 mid=5，arr[5] 正好等于 11，查找成功，返回下标 5。7 个元素只比较了 2 次！"
+          },
+          {
+            "id": "s3-a4",
+            "type": "widget_highlight",
+            "target": ".target-input",
+            "content": "把目标改成 8 试试"
+          },
+          {
+            "id": "s3-a5",
+            "type": "speech",
+            "text": "现在请你把目标改成 8，再跑一遍。观察区间是怎么一步步收缩、直到 left 超过 right、返回负一的。也可以换成 1 或 13，数数各需要几次比较。"
+          }
+        ]
+      },
+      {
+        "id": "s4",
+        "stageId": "binary-search",
+        "title": "查找失败会怎样：找 8",
+        "order": 3,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "s4-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "t1",
+                "type": "text",
+                "left": 60,
+                "top": 35,
+                "width": 880,
+                "height": 55,
+                "rotate": 0,
+                "content": "<p style=\"font-size:30px\"><strong>手动模拟：查找 target = 8（不存在）</strong></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "a0",
+                "type": "shape",
+                "left": 80,
+                "top": 110,
+                "width": 100,
+                "height": 65,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">1</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a1",
+                "type": "shape",
+                "left": 190,
+                "top": 110,
+                "width": 100,
+                "height": 65,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">3</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a2",
+                "type": "shape",
+                "left": 300,
+                "top": 110,
+                "width": 100,
+                "height": 65,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">5</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a3",
+                "type": "shape",
+                "left": 410,
+                "top": 110,
+                "width": 100,
+                "height": 65,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">7</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a4",
+                "type": "shape",
+                "left": 520,
+                "top": 110,
+                "width": 100,
+                "height": 65,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">9</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a5",
+                "type": "shape",
+                "left": 630,
+                "top": 110,
+                "width": 100,
+                "height": 65,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">11</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "a6",
+                "type": "shape",
+                "left": 740,
+                "top": 110,
+                "width": 100,
+                "height": 65,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">13</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "r1",
+                "type": "text",
+                "left": 60,
+                "top": 210,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "<p style=\"font-size:21px\"><strong>第1轮</strong>：left=0, right=6, mid=3，arr[3]=7 &lt; 8 → 目标在右侧，<code>left=4</code></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "r2",
+                "type": "text",
+                "left": 60,
+                "top": 280,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "<p style=\"font-size:21px\"><strong>第2轮</strong>：left=4, right=6, mid=5，arr[5]=11 &gt; 8 → 目标在左侧，<code>right=4</code></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "r3",
+                "type": "text",
+                "left": 60,
+                "top": 350,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "<p style=\"font-size:21px\"><strong>第3轮</strong>：left=4, right=4, mid=4，arr[4]=9 &gt; 8 → <code>right=3</code></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "r4",
+                "type": "text",
+                "left": 60,
+                "top": 430,
+                "width": 880,
+                "height": 80,
+                "rotate": 0,
+                "content": "<p style=\"font-size:22px\">此时 <code>left=4 &gt; right=3</code>，<strong>区间为空</strong>，循环结束，返回 <strong>-1</strong> ✗</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "s4-a0",
+            "type": "speech",
+            "text": "目标不在数组里时会发生什么？以查找 8 为例，手动走一遍。"
+          },
+          {
+            "id": "s4-a1",
+            "type": "laser",
+            "elementId": "a3"
+          },
+          {
+            "id": "s4-a2",
+            "type": "speech",
+            "text": "第一轮：mid 落在 3，7 比 8 小，目标只能在右半边，left 移到 4。左半边三个元素全部排除。"
+          },
+          {
+            "id": "s4-a3",
+            "type": "laser",
+            "elementId": "a5"
+          },
+          {
+            "id": "s4-a4",
+            "type": "speech",
+            "text": "第二轮：mid=5，11 比 8 大，目标在左边，right 移到 4。现在区间只剩一个元素。"
+          },
+          {
+            "id": "s4-a5",
+            "type": "laser",
+            "elementId": "a4"
+          },
+          {
+            "id": "s4-a6",
+            "type": "speech",
+            "text": "第三轮：mid=4，arr[4]=9 仍比 8 大，right 再减一变成 3。"
+          },
+          {
+            "id": "s4-a7",
+            "type": "spotlight",
+            "elementId": "r4",
+            "dimOpacity": 0.5
+          },
+          {
+            "id": "s4-a8",
+            "type": "speech",
+            "text": "此时 left=4 已经大于 right=3，区间为空——所有可能的位置都排除了，循环结束，返回负一。注意，正因为区间每轮严格减半，这个'空'状态一定会在有限步内到来，不会死循环。"
+          }
+        ]
+      },
+      {
+        "id": "s5",
+        "stageId": "binary-search",
+        "title": "复杂度与三个易错点",
+        "order": 4,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "s5-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "t1",
+                "type": "text",
+                "left": 60,
+                "top": 35,
+                "width": 880,
+                "height": 55,
+                "rotate": 0,
+                "content": "<p style=\"font-size:30px\"><strong>有多快？哪里容易错？</strong></p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "cx",
+                "type": "shape",
+                "left": 60,
+                "top": 110,
+                "width": 420,
+                "height": 160,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#c96a43",
+                "fixedRatio": false
+              },
+              {
+                "id": "cxt",
+                "type": "text",
+                "left": 80,
+                "top": 125,
+                "width": 380,
+                "height": 130,
+                "rotate": 0,
+                "content": "<p style=\"font-size:20px\"><strong>复杂度</strong>：每轮区间减半，最多 ⌊log₂n⌋+1 次比较，时间 O(log n)，空间 O(1)</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "cmp",
+                "type": "text",
+                "left": 520,
+                "top": 110,
+                "width": 420,
+                "height": 160,
+                "rotate": 0,
+                "content": "<p style=\"font-size:20px\">n = 10⁶ 时：二分查找最多约 <strong>20 次</strong>比较，顺序查找平均要 <strong>50 万次</strong>——差距约 2.5 万倍。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "p1",
+                "type": "text",
+                "left": 60,
+                "top": 300,
+                "width": 880,
+                "height": 55,
+                "rotate": 0,
+                "content": "<p style=\"font-size:21px\"><strong>易错①</strong>　数组必须有序——无序数组上直接二分，结果是错的。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "p2",
+                "type": "text",
+                "left": 60,
+                "top": 365,
+                "width": 880,
+                "height": 55,
+                "rotate": 0,
+                "content": "<p style=\"font-size:21px\"><strong>易错②</strong>　边界必须 <code>left=mid+1</code> / <code>right=mid-1</code>；写成 mid 会死循环。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "p3",
+                "type": "text",
+                "left": 60,
+                "top": 430,
+                "width": 880,
+                "height": 70,
+                "rotate": 0,
+                "content": "<p style=\"font-size:21px\"><strong>易错③</strong>　闭区间 [left, right] 写法，循环条件必须是 <code>left &lt;= right</code>，写成 <code>&lt;</code> 会漏掉最后一个元素。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "s5-a0",
+            "type": "spotlight",
+            "elementId": "cmp",
+            "dimOpacity": 0.5
+          },
+          {
+            "id": "s5-a1",
+            "type": "speech",
+            "text": "先看效率：每轮砍掉一半，所以最多 log₂n 取整加一次比较。一百万个元素，二分最多约 20 次，顺序查找平均 50 万次——这就是对数级算法的威力。空间上只用几个变量，是 O(1)。"
+          },
+          {
+            "id": "s5-a2",
+            "type": "spotlight",
+            "elementId": "p1",
+            "dimOpacity": 0.6
+          },
+          {
+            "id": "s5-a3",
+            "type": "speech",
+            "text": "再看三个最容易踩的坑。第一，前提是有序，无序数组直接二分，结果毫无意义。"
+          },
+          {
+            "id": "s5-a4",
+            "type": "spotlight",
+            "elementId": "p2",
+            "dimOpacity": 0.6
+          },
+          {
+            "id": "s5-a5",
+            "type": "speech",
+            "text": "第二，边界更新要跳过 mid：mid 加一、mid 减一。如果写成 left 等于 mid，区间可能永远缩不小，程序就死循环了。"
+          },
+          {
+            "id": "s5-a6",
+            "type": "spotlight",
+            "elementId": "p3",
+            "dimOpacity": 0.6
+          },
+          {
+            "id": "s5-a7",
+            "type": "speech",
+            "text": "第三，循环条件和区间定义要一致。我们用闭区间，所以条件必须带等号；写成小于，当区间只剩一个元素时会提前退出，漏掉目标。记住这三点，二分查找就能写对了。"
+          },
+          {
+            "id": "s5-a8",
+            "type": "wb_open"
+          },
+          {
+            "id": "s5-a9",
+            "type": "wb_draw_text",
+            "content": "口诀：有序是前提，取中比一比；小了右半去，大了左半去；边界跳过mid，等号别忘记。",
+            "x": 100,
+            "y": 200,
+            "width": 800,
+            "fontSize": 24
+          },
+          {
+            "id": "s5-a10",
+            "type": "wb_close"
+          }
+        ]
+      }
+    ]
+  },
+  "teacherLecture": {
+    "scenes": [
+      {
+        "id": "t1",
+        "stageId": "binary-search",
+        "title": "教学建议与节奏安排",
+        "order": 0,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "t1-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "title1",
+                "type": "text",
+                "left": 60,
+                "top": 40,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "二分查找 · 备课提示",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "box1",
+                "type": "shape",
+                "left": 60,
+                "top": 120,
+                "width": 420,
+                "height": 180,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#fdf0e8",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">① 引入（约5分钟）：用『猜数字 1~100』游戏开场，让学生直观体会每次排除一半的策略，再过渡到数组下标的形式化描述。</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "box2",
+                "type": "shape",
+                "left": 520,
+                "top": 120,
+                "width": 420,
+                "height": 180,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#fdf0e8",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">② 主体讲解（约15分钟）：带学生完整模拟一次查找成功 + 一次查找失败，重点追踪 left/right 指针变化轨迹——这是理解边界条件的关键。</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "box3",
+                "type": "shape",
+                "left": 60,
+                "top": 320,
+                "width": 420,
+                "height": 180,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#fdf0e8",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">③ 巩固（约10分钟）：布置改错题——给出含 left = mid 或循环条件错误的代码，让学生找 bug 并说明后果（死循环/漏查）。</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              },
+              {
+                "id": "box4",
+                "type": "shape",
+                "left": 520,
+                "top": 320,
+                "width": 420,
+                "height": 180,
+                "rotate": 0,
+                "viewBox": [
+                  1000,
+                  1000
+                ],
+                "path": "M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z",
+                "fill": "#fdf0e8",
+                "fixedRatio": false,
+                "text": {
+                  "content": "<p style=\"color:#ffffff\">④ 拓展铺垫：提及『二分答案』思想（求平方根、最小化最大值），并简单讨论 (left+right) 溢出问题和 left+(right-left)//2 的写法习惯。</p>",
+                  "defaultFontName": "Microsoft YaHei",
+                  "defaultColor": "#ffffff",
+                  "align": "middle"
+                }
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "t1-a0",
+            "type": "speech",
+            "text": "这节课建议按四段节奏推进：先用猜数字游戏引入，再完整模拟两次查找过程，然后用改错题巩固，最后为二分答案埋下伏笔。学生最容易卡住的地方不是思想，而是边界细节，后面两页专门讲三大误区。"
+          },
+          {
+            "id": "t1-a1",
+            "type": "spotlight",
+            "elementId": "box2"
+          },
+          {
+            "id": "t1-a2",
+            "type": "speech",
+            "text": "特别注意第二段：查找失败的那个例子一定要演完，让学生亲眼看到 left 超过 right 的时刻，否则他们对循环条件的理解会停留在背诵层面。"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "stageId": "binary-search",
+        "title": "误区一：忽视『有序』前提",
+        "order": 1,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "t2-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "title2",
+                "type": "text",
+                "left": 60,
+                "top": 40,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "常见误区 ①：以为二分查找可用于任何数组",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "wrong2",
+                "type": "text",
+                "left": 60,
+                "top": 120,
+                "width": 880,
+                "height": 90,
+                "rotate": 0,
+                "content": "<p style=\"font-size:20px\"><b>错误想法：</b>二分查找很快，所以拿到数组就直接二分，不管是否有序。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "why2",
+                "type": "text",
+                "left": 60,
+                "top": 230,
+                "width": 880,
+                "height": 130,
+                "rotate": 0,
+                "content": "<p style=\"font-size:18px\"><b>为什么错：</b>每一步『排除一半』的推理依赖中点与目标的大小关系，只有数组有序时才成立。无序数组中 arr[mid] &lt; target 并不能保证目标在右侧。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "fix2",
+                "type": "text",
+                "left": 60,
+                "top": 370,
+                "width": 880,
+                "height": 140,
+                "rotate": 0,
+                "content": "<p style=\"font-size:18px\"><b>纠正方法：</b>让学生用反例 [5, 1, 9, 3] 查找 1，亲手跟踪指针，观察为何错误返回 -1。强调：二分前先确认有序（或先排序），这是使用前提而非可选步骤。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "t2-a0",
+            "type": "speech",
+            "text": "第一个误区是有序前提。学生往往记住了 O(log n) 的效率，却忽略这个效率成立的条件。光讲道理不够，一定要让他们在无序数组上亲手跑一次。"
+          },
+          {
+            "id": "t2-a1",
+            "type": "spotlight",
+            "elementId": "wrong2"
+          },
+          {
+            "id": "t2-a2",
+            "type": "speech",
+            "text": "这里用反例 [5,1,9,3] 找 1：mid 指到 1 之前就会错误地排除掉它所在的半区，最后返回 -1。这个『明明存在却找不到』的冲击力比说教有效得多。"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "stageId": "binary-search",
+        "title": "误区二：边界更新写成 left = mid",
+        "order": 2,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "t3-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "title3",
+                "type": "text",
+                "left": 60,
+                "top": 40,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "常见误区 ②：left = mid / right = mid",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "wrong3",
+                "type": "text",
+                "left": 60,
+                "top": 120,
+                "width": 880,
+                "height": 90,
+                "rotate": 0,
+                "content": "<p style=\"font-size:20px\"><b>错误写法：</b>排除 mid 后仍写成 left = mid 或 right = mid，而不是 left = mid + 1 / right = mid - 1。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "why3",
+                "type": "text",
+                "left": 60,
+                "top": 230,
+                "width": 880,
+                "height": 130,
+                "rotate": 0,
+                "content": "<p style=\"font-size:18px\"><b>为什么错：</b>arr[mid] 已确认不是目标却留在新区间里，区间可能不再缩小。如 left=0, right=1 时 mid=0，若 left = mid，则区间永远是 [0,1] —— <b>死循环</b>。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "fix3",
+                "type": "text",
+                "left": 60,
+                "top": 370,
+                "width": 880,
+                "height": 140,
+                "rotate": 0,
+                "content": "<p style=\"font-size:18px\"><b>纠正方法：</b>强调不变量：『目标若存在，必在 [left, right] 内，且 arr[mid] 已排除』，所以新区间必须排除 mid。让学生在纸上模拟两元素数组，亲眼看到死循环发生。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "t3-a0",
+            "type": "speech",
+            "text": "第二个误区是边界更新差一。这是全课最高频的 bug，没有之一。建议课堂上专门留出时间做这个纸面模拟。"
+          },
+          {
+            "id": "t3-a1",
+            "type": "spotlight",
+            "elementId": "why3"
+          },
+          {
+            "id": "t3-a2",
+            "type": "speech",
+            "text": "两元素数组 [0,1] 区间是最小的死循环触发器，模拟只需三轮就能看到区间卡住不动，学生印象会非常深刻。用『不变量』的说法能帮他们从原理上记住为什么要 ±1，而不是死记。"
+          }
+        ]
+      },
+      {
+        "id": "t4",
+        "stageId": "binary-search",
+        "title": "误区三：循环条件与区间定义混用",
+        "order": 3,
+        "type": "slide",
+        "content": {
+          "type": "slide",
+          "canvas": {
+            "id": "t4-canvas",
+            "viewportSize": 1000,
+            "viewportRatio": 0.5625,
+            "theme": {
+              "backgroundColor": "#fdfaf5",
+              "themeColors": [
+                "#c96a43",
+                "#8a5a44"
+              ],
+              "fontColor": "#3a3229",
+              "fontName": "Microsoft YaHei"
+            },
+            "background": {
+              "type": "solid",
+              "color": "#fdfaf5"
+            },
+            "elements": [
+              {
+                "id": "title4",
+                "type": "text",
+                "left": 60,
+                "top": 40,
+                "width": 880,
+                "height": 60,
+                "rotate": 0,
+                "content": "常见误区 ③：left &lt; right 配闭区间写法",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "wrong4",
+                "type": "text",
+                "left": 60,
+                "top": 120,
+                "width": 880,
+                "height": 90,
+                "rotate": 0,
+                "content": "<p style=\"font-size:20px\"><b>错误写法：</b>循环条件写 left &lt; right，边界更新却用 left = mid+1 / right = mid-1（闭区间配法）。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "why4",
+                "type": "text",
+                "left": 60,
+                "top": 230,
+                "width": 880,
+                "height": 120,
+                "rotate": 0,
+                "content": "<p style=\"font-size:18px\"><b>为什么错：</b>区间只剩一个元素时 left == right，循环提前退出，恰好漏查这个元素——目标在数组中存在却返回 -1。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              },
+              {
+                "id": "fix4",
+                "type": "text",
+                "left": 60,
+                "top": 360,
+                "width": 880,
+                "height": 160,
+                "rotate": 0,
+                "content": "<p style=\"font-size:18px\"><b>纠正方法：</b>讲清两套配套关系——闭区间 [left, right]：配 left &lt;= right 和 mid±1；半开区间 [left, right)：配 left &lt; right 和 right = mid。要求学生<b>选定一种并始终保持一致</b>，本课统一用闭区间写法。</p>",
+                "defaultFontName": "Microsoft YaHei",
+                "defaultColor": "#3a3229"
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "t4-a0",
+            "type": "speech",
+            "text": "第三个误区是两套写法混用。根源是学生从各处抄来不同版本的代码拼在一起。教学时不必两种都展开讲透，重点讲透闭区间这一套，另一套只点出配套关系即可。"
+          },
+          {
+            "id": "t4-a1",
+            "type": "spotlight",
+            "elementId": "fix4"
+          },
+          {
+            "id": "t4-a2",
+            "type": "speech",
+            "text": "这里可以提醒学生一个自查口诀：循环条件里有没有等号，决定了 mid 本身还能不能被排除——有等号配 ±1，没等号右边界收 mid。布置作业时要求标注自己用的是哪种区间定义。"
+          }
+        ]
+      }
+    ]
+  },
+  "explanation": [
+    {
+      "kind": "prose",
+      "id": "intro",
+      "markdown": "## 什么是二分查找\n\n二分查找（Binary Search）是一种在**有序数组**中查找目标值的高效算法。它的核心思想是：每次取当前搜索区间的中间元素与目标值比较，根据比较结果把搜索区间缩小一半。\n\n### 算法步骤\n\n1. 初始化两个指针：`left = 0`，`right = len(arr) - 1`，表示当前搜索区间为闭区间 `[left, right]`。\n2. 当 `left <= right` 时，计算中间位置 `mid = (left + right) // 2`。\n3. 比较 `arr[mid]` 与目标值 `target`：\n   - 若相等，查找成功，返回 `mid`；\n   - 若 `arr[mid] < target`，说明目标只可能在右半部分，令 `left = mid + 1`；\n   - 若 `arr[mid] > target`，说明目标只可能在左半部分，令 `right = mid - 1`。\n4. 若循环结束仍未找到，返回 `-1`。\n\n### 复杂度分析\n\n- 每轮比较后搜索区间长度减半，因此最多比较 `⌊log₂n⌋ + 1` 次，**时间复杂度为 O(log n)**。\n- 迭代实现只使用常数个额外变量，**空间复杂度为 O(1)**。\n\n对比顺序查找的 O(n)，当 n = 10⁶ 时，二分查找最多约 20 次比较，而顺序查找平均需要 50 万次。"
+    },
+    {
+      "kind": "example",
+      "id": "walkthrough",
+      "title": "手动模拟：在 [1, 3, 5, 7, 9, 11, 13] 中查找 11",
+      "markdown": "数组下标：`0  1  2  3  4   5   6`\n数组元素：`1  3  5  7  9  11  13`，查找 `target = 11`。\n\n**第 1 轮**：`left=0, right=6`，`mid=3`，`arr[3]=7 < 11`，目标在右侧 → `left=4`。\n\n**第 2 轮**：`left=4, right=6`，`mid=5`，`arr[5]=11 == 11`，查找成功，返回下标 **5**。\n\n再看一个查找失败的例子：查找 `target = 8`。\n\n**第 1 轮**：`left=0, right=6`，`mid=3`，`arr[3]=7 < 8` → `left=4`。\n\n**第 2 轮**：`left=4, right=6`，`mid=5`，`arr[5]=11 > 8` → `right=4`。\n\n**第 3 轮**：`left=4, right=4`，`mid=4`，`arr[4]=9 > 8` → `right=3`。\n\n此时 `left=4 > right=3`，区间为空，循环结束，返回 **-1**。"
+    },
+    {
+      "kind": "callout",
+      "id": "misconception-warning",
+      "tone": "warning",
+      "markdown": "最容易出错的三处：\n\n1. **忘记数组必须有序**：二分查找的前提是数组按升序（或降序）排列，对无序数组直接做二分会得到错误结果。\n2. **边界更新写错**：找到 `mid` 不满足时，应该是 `left = mid + 1` 或 `right = mid - 1`，而不是 `left = mid` / `right = mid`。后者可能让区间不再缩小，导致**死循环**。\n3. **循环条件与区间定义不一致**：采用闭区间 `[left, right]` 写法时，循环条件必须是 `left <= right`；如果写成 `left < right`，会漏掉区间只剩一个元素的情况。"
+    }
+  ],
+  "visual": {
+    "type": "diagram",
+    "diagramType": "flowchart",
+    "description": "二分查找的执行流程：初始化指针后，反复取中点比较并缩减区间，直到找到目标或区间为空。",
+    "nodes": [
+      {
+        "id": "start",
+        "label": "开始：left=0, right=n-1",
+        "type": "start"
+      },
+      {
+        "id": "check",
+        "label": "left <= right ?",
+        "type": "decision"
+      },
+      {
+        "id": "mid",
+        "label": "mid = (left + right) // 2",
+        "type": "default"
+      },
+      {
+        "id": "cmp",
+        "label": "比较 arr[mid] 与 target",
+        "type": "decision"
+      },
+      {
+        "id": "found",
+        "label": "相等：返回 mid",
+        "type": "end"
+      },
+      {
+        "id": "goRight",
+        "label": "arr[mid] < target：left = mid + 1",
+        "type": "default"
+      },
+      {
+        "id": "goLeft",
+        "label": "arr[mid] > target：right = mid - 1",
+        "type": "default"
+      },
+      {
+        "id": "notfound",
+        "label": "区间为空：返回 -1",
+        "type": "end"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "from": "start",
+        "to": "check"
+      },
+      {
+        "id": "e2",
+        "from": "check",
+        "to": "mid",
+        "label": "是"
+      },
+      {
+        "id": "e3",
+        "from": "check",
+        "to": "notfound",
+        "label": "否"
+      },
+      {
+        "id": "e4",
+        "from": "mid",
+        "to": "cmp"
+      },
+      {
+        "id": "e5",
+        "from": "cmp",
+        "to": "found",
+        "label": "相等"
+      },
+      {
+        "id": "e6",
+        "from": "cmp",
+        "to": "goRight",
+        "label": "偏小"
+      },
+      {
+        "id": "e7",
+        "from": "cmp",
+        "to": "goLeft",
+        "label": "偏大"
+      },
+      {
+        "id": "e8",
+        "from": "goRight",
+        "to": "check"
+      },
+      {
+        "id": "e9",
+        "from": "goLeft",
+        "to": "check"
+      }
+    ],
+    "revealOrder": [
+      "start",
+      "check",
+      "mid",
+      "cmp",
+      "goRight",
+      "goLeft",
+      "found",
+      "notfound"
+    ]
+  },
+  "conceptCheck": [
+    {
+      "id": "q1",
+      "type": "single",
+      "question": "对一个长度为 100 万（10⁶）的有序数组使用二分查找，最多大约需要比较多少次？",
+      "options": [
+        {
+          "label": "约 10 次",
+          "value": "A"
+        },
+        {
+          "label": "约 20 次",
+          "value": "B"
+        },
+        {
+          "label": "约 1000 次",
+          "value": "C"
+        },
+        {
+          "label": "约 50 万次",
+          "value": "D"
+        }
+      ],
+      "answer": [
+        "B"
+      ],
+      "analysis": "二分查找每轮将区间减半，最坏情况比较次数为 ⌊log₂n⌋ + 1。2²⁰ ≈ 10⁶，所以最多约 20 次。这就是 O(log n) 相对 O(n) 顺序查找的巨大优势。"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "question": "以下关于二分查找前提条件的说法，正确的是？",
+      "options": [
+        {
+          "label": "数组可以是无序的，只要元素互不相同",
+          "value": "A"
+        },
+        {
+          "label": "数组必须是有序的（升序或降序）",
+          "value": "B"
+        },
+        {
+          "label": "数组长度必须是 2 的幂",
+          "value": "C"
+        },
+        {
+          "label": "数组中不能有重复元素",
+          "value": "D"
+        }
+      ],
+      "answer": [
+        "B"
+      ],
+      "analysis": "二分查找依赖『中点元素与目标的大小关系可以确定目标在哪一半』这一性质，只有有序数组才满足。长度没有限制；有重复元素时算法仍能工作（只是返回的下标可能不是唯一的那个）。"
+    },
+    {
+      "id": "q3",
+      "type": "multiple",
+      "question": "在闭区间 [left, right] 写法中（循环条件 left <= right），下列哪些写法是正确的边界更新方式？",
+      "options": [
+        {
+          "label": "arr[mid] < target 时，left = mid + 1",
+          "value": "A"
+        },
+        {
+          "label": "arr[mid] < target 时，left = mid",
+          "value": "B"
+        },
+        {
+          "label": "arr[mid] > target 时，right = mid - 1",
+          "value": "C"
+        },
+        {
+          "label": "arr[mid] > target 时，right = mid",
+          "value": "D"
+        }
+      ],
+      "answer": [
+        "A",
+        "C"
+      ],
+      "analysis": "arr[mid] 已经被检查过且不等于 target，必须把它排除出新区间，所以要 +1 或 -1。若写成 left = mid 或 right = mid，区间可能不再缩小，当目标不存在或位于边界时会造成死循环。"
+    }
+  ],
+  "exercise": {
+    "type": "code",
+    "language": "python",
+    "description": "实现函数 `binary_search(arr, target)`：在**升序**列表 `arr` 中使用二分查找查找 `target`。如果找到，返回其下标；否则返回 `-1`。要求使用迭代方式实现，不得调用内置的 `index` 方法或 `bisect` 模块。\n\n例如：`binary_search([1, 3, 5, 7, 9, 11, 13], 11)` 应返回 `5`；`binary_search([1, 3, 5, 7, 9, 11, 13], 8)` 应返回 `-1`。",
+    "starterCode": "def binary_search(arr, target):\n    \"\"\"\n    在升序列表 arr 中二分查找 target。\n    找到则返回下标，未找到返回 -1。\n    \"\"\"\n    pass\n",
+    "testCases": [
+      {
+        "id": "case-basic-found",
+        "input": "print(binary_search([1, 3, 5, 7, 9, 11, 13], 11))",
+        "expected": "5",
+        "description": "基本情况：目标存在于数组中间偏右",
+        "isHidden": false
+      },
+      {
+        "id": "case-basic-notfound",
+        "input": "print(binary_search([1, 3, 5, 7, 9, 11, 13], 8))",
+        "expected": "-1",
+        "description": "基本情况：目标不存在",
+        "isHidden": false
+      },
+      {
+        "id": "case-edge",
+        "input": "print(binary_search([1, 3, 5, 7, 9, 11, 13], 1))\nprint(binary_search([1, 3, 5, 7, 9, 11, 13], 13))\nprint(binary_search([42], 42))\nprint(binary_search([], 5))",
+        "expected": "0\n6\n0\n-1",
+        "description": "边界情况：目标在首尾、单元素数组、空数组",
+        "isHidden": false
+      },
+      {
+        "id": "case-hidden-large",
+        "input": "print(binary_search(list(range(0, 200, 2)), 128))\nprint(binary_search(list(range(0, 200, 2)), 99))\nprint(binary_search([2, 2, 2, 2, 2], 2) in [0, 1, 2, 3, 4])",
+        "expected": "64\n-1\nTrue",
+        "description": "隐藏用例：较大数组与重复元素",
+        "isHidden": true
+      }
+    ],
+    "hints": [
+      "先用 left、right 两个指针表示当前的搜索区间，想一想初始值应该是多少。",
+      "循环什么时候继续？当区间里还有可能含目标时，即 left <= right。",
+      "每轮计算 mid = (left + right) // 2，比较 arr[mid] 和 target，然后排除掉已经检查过的 mid 本身：left = mid + 1 或 right = mid - 1。",
+      "检查边界：空数组、单元素数组、目标在第一个或最后一个位置时，你的代码还正确吗？"
+    ],
+    "solution": "def binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1\n"
+  },
+  "teacherNotes": {
+    "misconceptions": [
+      {
+        "statement": "认为二分查找可以用于任何数组，不要求有序",
+        "whyWrong": "二分查找的每一步都依赖『通过中点与目标的大小关系排除一半区间』，这个推理只有在数组有序时才成立。无序数组中，arr[mid] < target 并不能保证目标在右侧。",
+        "correction": "让学生举一个反例：在 [5, 1, 9, 3] 中用二分查找 1，跟踪指针变化，观察为何会错误地返回 -1。强调使用前先确认（或先排序）这一前提。"
+      },
+      {
+        "statement": "边界更新写成 left = mid 或 right = mid",
+        "whyWrong": "arr[mid] 已经被排除，却仍留在新区间里，区间可能不再缩小。例如 left=0, right=1 时 mid=0，若 left = mid 则区间永远是 [0,1]，造成死循环。",
+        "correction": "强调不变量：『目标若存在，一定在 [left, right] 内，且 arr[mid] 已确认不是目标』，因此新区间必须排除 mid。可让学生在纸上模拟两元素数组验证死循环的发生。"
+      },
+      {
+        "statement": "循环条件写成 left < right，却配闭区间的边界更新",
+        "whyWrong": "left < right 与 left = mid + 1 / right = mid - 1 的闭区间写法不匹配，当区间只剩一个元素时循环提前退出，漏查该元素。",
+        "correction": "讲清楚两种等价写法的配套关系：闭区间 [left, right] 配 left <= right 和 mid±1；半开区间 [left, right) 配 left < right 和 right = mid。要求学生选定一种并保持一致，不要混用。"
+      }
+    ],
+    "suggestions": [
+      "用『猜数字游戏』（1~100，每次提示大了/小了）引入，让学生直观体会每次排除一半的策略，再过渡到数组下标的形式化描述。",
+      "课堂上带领学生完整模拟一次查找成功和一次查找失败的过程，特别关注 left/right 指针的变化轨迹，这是理解边界条件的关键。",
+      "布置改错题：给出含 left = mid 或循环条件错误的代码，让学生找出 bug 并说明后果（死循环或漏查）。",
+      "为后续内容铺垫：提及『二分答案』思想（在单调函数/判定问题上二分，如求平方根、最小化最大值问题），为二分查找的进阶应用埋下伏笔。",
+      "可简要讨论大数组下标溢出问题（在其他语言中 (left + right) 可能溢出，应写 left + (right - left) // 2），说明 Python 整数无溢出但培养良好习惯。"
+    ]
+  }
+}

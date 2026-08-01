@@ -8,10 +8,10 @@
 
 MAGIC 由两大部分组成：
 
-1. **学生端 —— 知识点学习与习题讲解合一**：`/learn` 列出已发布的知识点，`/learn/[kpId]` 是统一页面——讲解内容 → 可视化图示 → 概念检查 → 编程练习，在同一页面顺序呈现。学生提交的 Python 代码在浏览器里真实执行（Pyodide + Web Worker），判题结果是确定性的：同一份代码、同一组测试用例，多次运行结果逐字节一致。
-2. **教师端 —— 知识点解析，辅助教学**：`/teach` 让教师输入一个知识点，单一"教学辅助"AI 角色生成讲解结构、示例、常见误区和编程练习草稿，教师预览（渲染的就是学生端会看到的同一个页面）后确认发布——发布的内容立即出现在学生端对应的知识点页面。
+1. **学生端 —— 知识点学习与习题讲解合一**：`/learn` 列出已发布的知识点，`/learn/[kpId]` 是统一页面——真 PPT 讲解演示（可翻页/播放，配高亮、激光笔、白板等课堂动作，单一讲解者，无语音——讲解以字幕形式呈现）→ 可视化图示 → 概念检查 → 编程练习，在同一页面顺序呈现。部分知识点的讲解演示里还包含一页 Ultra Interaction 互动组件（模拟/游戏/3D/程序性技能，LLM 现场生成的自包含可交互页面，跑在沙箱 iframe 里）。学生提交的 Python 代码在浏览器里真实执行（Pyodide + Web Worker），判题结果是确定性的：同一份代码、同一组测试用例，多次运行结果逐字节一致。
+2. **教师端 —— 知识点解析，辅助教学**：`/teach` 让教师输入一个知识点，单一"教学辅助"AI 角色生成讲解结构、示例、常见误区、编程练习草稿，以及**两套完全独立的演示**——学生会看到的演示，和教师自己备课/预演用的演示（把常见误区、节奏建议直接做成幻灯片，学生端不会出现）。教师可以在预览里切换"学生演示 / 教师演示"两个标签页，确认后发布——发布的内容立即出现在学生端对应的知识点页面。
 
-本仓库由 [THU-MAIC/OpenMAIC](https://github.com/THU-MAIC/OpenMAIC)（MIT License，版权归 THU-MAIC）复制、做减法、改造而来，复用了它已验证的浏览器端代码执行技术方案（Pyodide/WASM）、多 LLM Provider 抽象、以及部分 UI 基础组件。删除了原产品中与本产品无关的部分：多智能体课堂生成/播放、语音（TTS/ASR）、PBL、视频导出、图像生成、文档解析等。详见 [DELIVERY.md](./DELIVERY.md)（哪些直接复用、哪些提炼重建、哪些新写、已知缺口）。
+本仓库由 [THU-MAIC/OpenMAIC](https://github.com/THU-MAIC/OpenMAIC)（MIT License，版权归 THU-MAIC）复制、做减法、改造而来。第一轮改造复用了它已验证的浏览器端代码执行技术方案（Pyodide/WASM）、多 LLM Provider 抽象、以及部分 UI 基础组件，删除了语音（TTS/ASR）、PBL、视频导出、图像生成、文档解析、多智能体课堂角色等。用户反馈第一轮减法把 OpenMAIC 真正有价值的交互层也一并减掉了——幻灯片演示引擎、课堂动作（高亮/揭示/画板）、Ultra Interaction 互动组件——于是第二轮改造把这三块**按原样恢复**（复用 `@openmaic/renderer` 的真实 PPT 画布，恢复全部四种互动组件类型），但继续保持语音不恢复、多角色收敛为单一"教学助理"，并让学生端和教师端各自拥有独立的演示流程。详见 [DELIVERY.md](./DELIVERY.md)（哪些直接复用、哪些提炼重建、哪些新写、已知缺口）。
 
 LICENSE 与版权声明完整保留（MIT，Copyright THU-MAIC）。
 
@@ -43,17 +43,22 @@ pnpm dev
 ## 目录结构（与产品相关的部分）
 
 ```
-app/learn/            学生端路由（列表 + 知识点详情页）
-app/teach/            教师端路由（生成/预览/发布）
-app/api/kp/           知识点生成/发布 API
-app/api/code-diagnose 判题失败诊断 API
-components/knowledge/ 学生页面渲染组件（讲解/图示/概念检查）
-components/code-judge/判题 UI
-lib/kp/               知识点数据模型（zod 校验 + 文件系统存储）
+app/learn/             学生端路由（列表 + 知识点详情页）
+app/teach/             教师端路由（生成/预览/发布）
+app/api/kp/            知识点生成/发布 API
+app/api/code-diagnose  判题失败诊断 API
+components/knowledge/  学生页面渲染组件（讲解/图示/概念检查）
+components/lecture/    讲解演示播放器（PPT 画布 + 课堂动作 + 互动组件）
+components/teach/      教师端预览（学生演示/教师演示切换）
+components/code-judge/ 判题 UI
+lib/kp/                知识点数据模型（zod 校验 + 文件系统存储）
+lib/lecture/           讲解演示引擎（动作执行器/播放状态机/生成管线）
 lib/code-judge/        判题引擎（协议/归一化/运行时/诊断）
 public/pyodide-worker.js  判题执行环境（Web Worker）
 content/knowledge-points/ 已发布的知识点内容（JSON，一个文件一个知识点）
 lib/ai/, lib/server/   多 LLM Provider 抽象（复用自 OpenMAIC）
+packages/@openmaic/renderer  真 PPT 画布渲染（复用自 OpenMAIC，只用只读部分，不用编辑器）
+packages/@openmaic/dsl       幻灯片/动作类型契约（复用自 OpenMAIC）
 ```
 
 ## 测试
