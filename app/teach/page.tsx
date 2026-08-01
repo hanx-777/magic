@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { KnowledgePointPage } from '@/components/knowledge/KnowledgePointPage';
+import { TeachPreview } from '@/components/teach/TeachPreview';
 import type { KnowledgePoint } from '@/lib/kp/types';
 
 type Phase = 'input' | 'generating' | 'preview' | 'publishing' | 'published';
@@ -130,51 +130,17 @@ export default function TeachPage() {
     );
   }
 
-  // preview / publishing — draft is guaranteed set at this point.
+  // preview / publishing — draft should be set at this point (set right
+  // before this phase is entered); bail defensively rather than crash if not.
+  if (!draft) return null;
+
   return (
-    <div className="flex flex-col gap-6 pb-16">
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-background/95 px-6 py-3 backdrop-blur">
-        <p className="text-sm text-muted-foreground">预览 — 学生打开 /learn/{draft?.id} 会看到这个页面</p>
-        <div className="flex items-center gap-2">
-          {error && <span className="text-xs text-red-600">{error}</span>}
-          <Button variant="outline" size="sm" onClick={() => setPhase('input')}>
-            重新生成
-          </Button>
-          <Button size="sm" onClick={handlePublish} disabled={phase === 'publishing'}>
-            {phase === 'publishing' ? '发布中…' : '确认发布'}
-          </Button>
-        </div>
-      </div>
-
-      {draft && <KnowledgePointPage kp={draft} />}
-
-      {draft && (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-xl border border-dashed p-6">
-          <p className="text-xs font-semibold text-muted-foreground">
-            以下内容仅教师可见，学生页面不会显示
-          </p>
-          <div>
-            <p className="text-sm font-medium">常见误区</p>
-            <ul className="mt-1 flex flex-col gap-2 text-sm">
-              {draft.teacherNotes.misconceptions.map((m, i) => (
-                <li key={i} className="rounded-lg bg-muted/40 p-2.5">
-                  <p className="font-medium">{m.statement}</p>
-                  <p className="text-muted-foreground">为什么错：{m.whyWrong}</p>
-                  <p className="text-muted-foreground">如何纠正：{m.correction}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <p className="text-sm font-medium">教学建议</p>
-            <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
-              {draft.teacherNotes.suggestions.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
-    </div>
+    <TeachPreview
+      draft={draft}
+      error={error}
+      onRegenerate={() => setPhase('input')}
+      onPublish={handlePublish}
+      publishing={phase === 'publishing'}
+    />
   );
 }

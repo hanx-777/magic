@@ -26,4 +26,10 @@ export {
 export const PROMPT_IDS = {
   CODE_DIAGNOSE: 'code-diagnose',
   KP_AUTHOR: 'kp-author',
+  STUDENT_LECTURE: 'student-lecture',
+  TEACHER_LECTURE: 'teacher-lecture',
+  SIMULATION_CONTENT: 'simulation-content',
+  GAME_CONTENT: 'game-content',
+  VISUALIZATION3D_CONTENT: 'visualization3d-content',
+  PROCEDURAL_SKILL_CONTENT: 'procedural-skill-content',
 } as const satisfies Record<string, PromptId>;

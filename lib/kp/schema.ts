@@ -2,6 +2,43 @@ import { z } from 'zod';
 import { validateScene } from '@openmaic/dsl';
 import type { LectureScene } from '@/lib/lecture/playback-engine';
 
+const WIDGET_TYPES = ['diagram', 'code', 'simulation', 'game', 'visualization3d', 'procedural-skill'];
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/**
+ * `@openmaic/dsl`'s `validateScene` structurally validates 'slide'/'quiz'
+ * scenes only — by design, its own doc comment says app-specific content
+ * kinds ('interactive'/'pbl') "stay in the consuming app" and "validate
+ * their own scenes". Delegating an 'interactive' scene to it unconditionally
+ * (as an earlier version of this file did) makes `validateScene` reject it
+ * outright as an "unknown scene type", silently dropping every generated
+ * Ultra Interaction scene. Branch on `type` and only fall back to the
+ * shared validator for the two kinds it actually owns.
+ */
+function isValidLectureScene(val: unknown): val is LectureScene {
+  if (!isObject(val)) return false;
+  if (typeof val.id !== 'string' || !val.id) return false;
+  if (typeof val.stageId !== 'string' || !val.stageId) return false;
+  if (typeof val.title !== 'string' || !val.title) return false;
+  if (typeof val.order !== 'number') return false;
+  if (val.actions !== undefined && !Array.isArray(val.actions)) return false;
+
+  if (val.type === 'slide' || val.type === 'quiz') {
+    return validateScene(val).valid;
+  }
+  if (val.type === 'interactive') {
+    const content = val.content;
+    if (!isObject(content) || content.type !== 'interactive') return false;
+    if (typeof content.html !== 'string' || content.html.length === 0) return false;
+    if (typeof content.widgetType !== 'string' || !WIDGET_TYPES.includes(content.widgetType)) return false;
+    return true;
+  }
+  return false;
+}
+
 /** Mirrors packages/@openmaic/dsl QuizOption/QuizQuestion, narrowed to the
  * deterministically-gradable question types (see lib/quiz/grading.ts). */
 const quizOptionSchema = z.object({
@@ -76,17 +113,16 @@ const explanationBlockSchema = z.discriminatedUnion('kind', [
 
 /**
  * Structural validation only (id/stageId/title/order, content.type <->
- * content.canvas binding, per-action required fields) — delegates to
- * @openmaic/dsl's own zero-dependency validator rather than re-deriving a
- * parallel zod schema for the whole Scene/Action/Slide/PPTElement universe.
- * Deep PPTElement field shapes (e.g. a shape's `viewBox`) are not re-checked
- * here; @openmaic/renderer's SlideCanvas will simply skip an element it
- * can't render (see SlideElement.tsx's `default: return null`).
+ * content.canvas binding, per-action required fields for slide/quiz scenes;
+ * content.html/widgetType presence for interactive scenes) — not a full
+ * re-derivation of the Scene/Action/Slide/PPTElement universe as a parallel
+ * zod schema. Deep PPTElement field shapes (e.g. a shape's `viewBox`) are not
+ * re-checked here; @openmaic/renderer's SlideCanvas will simply skip an
+ * element it can't render (see SlideElement.tsx's `default: return null`).
  */
-const lectureSceneSchema = z.custom<LectureScene>(
-  (val) => validateScene(val).valid,
-  { message: 'invalid lecture scene — see @openmaic/dsl validateScene for the structural contract' },
-);
+const lectureSceneSchema = z.custom<LectureScene>(isValidLectureScene, {
+  message: 'invalid lecture scene',
+});
 
 const lectureDeckSchema = z.object({
   scenes: z.array(lectureSceneSchema),

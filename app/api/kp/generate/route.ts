@@ -1,14 +1,37 @@
 import { NextRequest } from 'next/server';
-import { jsonrepair } from 'jsonrepair';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { llmApiError } from '@/lib/server/llm-error-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 import { callLLM } from '@/lib/ai/llm';
+import { extractJson } from '@/lib/ai/extract-json';
 import { buildPrompt } from '@/lib/prompts';
 import { knowledgePointSchema } from '@/lib/kp/schema';
+import type { ExplanationBlock, TeacherNotes } from '@/lib/kp/types';
+import { generateLectureDecks } from '@/lib/lecture/generation/pipeline';
 
 const log = createLogger('KpGenerate');
+
+function flattenExplanation(blocks: ExplanationBlock[]): string {
+  return blocks
+    .map((b) => {
+      if (b.kind === 'prose') return b.markdown;
+      if (b.kind === 'example') return `【示例：${b.title}】\n${b.markdown}`;
+      const label = b.tone === 'warning' ? '易错提醒' : b.tone === 'misconception' ? '常见误区' : '提示';
+      return `【${label}】${b.markdown}`;
+    })
+    .join('\n\n');
+}
+
+function flattenMisconceptions(misconceptions: TeacherNotes['misconceptions']): string {
+  return misconceptions
+    .map((m, i) => `${i + 1}. 误区：${m.statement}\n   为什么错：${m.whyWrong}\n   如何纠正：${m.correction}`)
+    .join('\n');
+}
+
+function flattenSuggestions(suggestions: string[]): string {
+  return suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n');
+}
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -34,11 +57,6 @@ function resolveId(topic: string, modelProposedId: unknown): string {
   const fromTopic = slugify(topic);
   if (SLUG_RE.test(fromTopic)) return fromTopic;
   return `kp-${Date.now()}`;
-}
-
-function extractJson(raw: string): unknown {
-  const stripped = raw.trim().replace(/^```(?:json)?\s*/, '').replace(/```\s*$/, '');
-  return JSON.parse(jsonrepair(stripped));
 }
 
 export async function POST(req: NextRequest) {
@@ -121,7 +139,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return apiSuccess({ knowledgePoint: result.data });
+    // Second pipeline stage: turn the explanation/teacherNotes kp-author just
+    // produced into two independent lecture decks (real PPT scenes + 课堂动作
+    // scripts). Degrades to empty decks internally on failure — never blocks
+    // publishing the rest of the knowledge point.
+    const { studentLecture, teacherLecture } = await generateLectureDecks({
+      model: languageModel,
+      title: result.data.title,
+      module: result.data.module,
+      explanationText: flattenExplanation(result.data.explanation),
+      misconceptions: flattenMisconceptions(result.data.teacherNotes.misconceptions),
+      suggestions: flattenSuggestions(result.data.teacherNotes.suggestions),
+      stageId: result.data.id,
+    });
+
+    const withLecture = knowledgePointSchema.safeParse({
+      ...result.data,
+      studentLecture,
+      teacherLecture,
+    });
+    if (!withLecture.success) {
+      // Assembly bug, not a model problem (the LLM output already passed its
+      // own schema inside generateLectureDecks) — ship the knowledge point
+      // without decks rather than failing generation outright.
+      log.error('Assembled lecture decks failed schema validation, shipping without them', withLecture.error.message);
+      return apiSuccess({ knowledgePoint: result.data });
+    }
+
+    return apiSuccess({ knowledgePoint: withLecture.data });
   } catch (error) {
     log.error('Knowledge point generation failed:', error);
     return llmApiError(error);

@@ -5,7 +5,15 @@
 /**
  * Prompt template identifier
  */
-export type PromptId = 'code-diagnose' | 'kp-author';
+export type PromptId =
+  | 'code-diagnose'
+  | 'kp-author'
+  | 'student-lecture'
+  | 'teacher-lecture'
+  | 'simulation-content'
+  | 'game-content'
+  | 'visualization3d-content'
+  | 'procedural-skill-content';
 
 /**
  * Snippet identifier — no fixed catalog anymore (the OpenMAIC-era snippets
