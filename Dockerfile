@@ -1,3 +1,10 @@
+# MAGIC runs as a single long-lived Node process with a persistent volume, not
+# as serverless functions. That is a deliberate architectural choice, not a
+# packaging detail: knowledge points and (from P1) student submissions live in
+# SQLite at $MAGIC_DB_PATH, and content generation takes 2.5-5 minutes per
+# knowledge point — longer than a serverless function may run. A container with
+# a mounted volume gives both a writable database and an unbounded request.
+
 # ---- Stage 1: Base ----
 FROM node:22-alpine AS base
 
@@ -9,37 +16,21 @@ WORKDIR /app
 # ---- Stage 2: Dependencies ----
 FROM base AS deps
 
-# Native build tools for sharp, @napi-rs/canvas
-RUN apk add --no-cache python3 build-base g++ cairo-dev pango-dev jpeg-dev giflib-dev librsvg-dev
+# better-sqlite3 is a native addon: alpine is musl, so the prebuilt glibc
+# binaries do not apply and it is compiled from source here.
+RUN apk add --no-cache python3 build-base g++
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/ ./packages/
-COPY scripts/ ./scripts/
 
 RUN pnpm install --frozen-lockfile
 
 # ---- Stage 3: Builder ----
 FROM base AS builder
 
-ARG NEXT_PUBLIC_PERSISTENCE
-ARG NEXT_PUBLIC_PERSISTENCE_TOKEN
-ARG NEXT_PUBLIC_MAIC_EDITOR_ENABLED
-ARG NEXT_PUBLIC_PI_CHAT_ENABLED
-ARG NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI
-ARG NEXT_PUBLIC_ENABLE_VIDEO_EXPORT
-ARG NEXT_PUBLIC_ENABLE_PPTX_IMPORT
-ENV NEXT_PUBLIC_PERSISTENCE=$NEXT_PUBLIC_PERSISTENCE
-ENV NEXT_PUBLIC_PERSISTENCE_TOKEN=$NEXT_PUBLIC_PERSISTENCE_TOKEN
-ENV NEXT_PUBLIC_MAIC_EDITOR_ENABLED=$NEXT_PUBLIC_MAIC_EDITOR_ENABLED
-ENV NEXT_PUBLIC_PI_CHAT_ENABLED=$NEXT_PUBLIC_PI_CHAT_ENABLED
-ENV NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI=$NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI
-ENV NEXT_PUBLIC_ENABLE_VIDEO_EXPORT=$NEXT_PUBLIC_ENABLE_VIDEO_EXPORT
-ENV NEXT_PUBLIC_ENABLE_PPTX_IMPORT=$NEXT_PUBLIC_ENABLE_PPTX_IMPORT
-
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/packages ./packages
 COPY . .
-COPY --from=deps /app/public/vendor ./public/vendor
 
 RUN pnpm build
 
@@ -51,8 +42,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
+# Keep the database on the mounted volume, not in the image layer.
+ENV MAGIC_DB_PATH=/data/magic.db
 
-RUN apk add --no-cache libc6-compat cairo pango jpeg giflib librsvg
+RUN apk add --no-cache libc6-compat
 
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
@@ -60,6 +53,19 @@ RUN addgroup --system --gid 1001 nodejs && \
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Seed content: knowledge points shipped in the repo are imported into the
+# database on first start for any id it does not already have (see
+# lib/kp/store.ts). The database always wins afterwards.
+COPY --from=builder --chown=nextjs:nodejs /app/content ./content
+# next build does not trace native addons into standalone; copy the built
+# module so `require('better-sqlite3')` resolves at runtime.
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.pnpm ./node_modules/.pnpm
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
+
+# Declared so `docker run` without -v still starts; mount a real volume here
+# (`-v magic-data:/data`) or every restart begins from the seed content again.
+RUN mkdir -p /data && chown nextjs:nodejs /data
+VOLUME ["/data"]
 
 USER nextjs
 

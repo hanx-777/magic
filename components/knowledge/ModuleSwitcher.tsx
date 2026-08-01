@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SiteBrand } from '@/components/site-brand';
+import { GlobalControls } from '@/components/global-controls';
 import { cn } from '@/lib/utils';
 
 export interface ModuleDef {
@@ -59,6 +61,9 @@ export function ModuleSwitcher({ modules, eyebrow, title, backHref, embedded = f
       <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
+            {/* Only the standalone student page gets the brand/home link —
+                when embedded, the host page (TeachPreview) owns that chrome. */}
+            {!embedded && <SiteBrand />}
             {backHref && (
               <Link
                 href={backHref}
@@ -106,6 +111,12 @@ export function ModuleSwitcher({ modules, eyebrow, title, backHref, embedded = f
             >
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </Button>
+            {!embedded && (
+              <>
+                <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+                <GlobalControls compact />
+              </>
+            )}
           </div>
         </div>
 

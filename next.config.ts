@@ -2,7 +2,6 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : 'standalone',
-  transpilePackages: ['mathml2omml', 'pptxgenjs', '@openmaic/importer'],
   // These agent packages do a runtime `import(specifier)` with a computed
   // specifier (to lazily load node:fs/os/path without breaking browser/Vite
   // builds). webpack can't statically analyze that and bundling it throws
@@ -10,7 +9,13 @@ const nextConfig: NextConfig = {
   // (the "Edit with AI" Pro-mode path), which broke the #619 keep-alive e2e.
   // Mark them server-external so Next loads them natively and the dynamic
   // import resolves as a real Node call.
-  serverExternalPackages: ['@earendil-works/pi-ai', '@earendil-works/pi-agent-core'],
+  // better-sqlite3 is a native addon — bundling it breaks the .node binding
+  // resolution, so Next must load it as a real Node require at runtime.
+  serverExternalPackages: [
+    '@earendil-works/pi-ai',
+    '@earendil-works/pi-agent-core',
+    'better-sqlite3',
+  ],
   experimental: {
     proxyClientMaxBodySize: '200mb',
   },

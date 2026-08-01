@@ -18,10 +18,23 @@ const INFINITE_LOOP = `class MyQueue:
             pass
 `;
 
-async function runCode(page: import('@playwright/test').Page, code: string) {
+/**
+ * `timeoutMs` stays tight (30s) for ordinary runs so a real performance
+ * regression still fails. The infinite-loop case needs its own budget: every
+ * test case has to burn the full 5s per-case timeout AND pay a fresh Pyodide
+ * cold start, because the only reliable way to stop `while True: pass` is to
+ * terminate and respawn the worker (lib/code-judge/runner.ts). With the four
+ * cases in this exercise that is ~28s of unavoidable work, which sits close
+ * enough to a 30s ceiling that running the spec in parallel tips it over.
+ */
+async function runCode(
+  page: import('@playwright/test').Page,
+  code: string,
+  timeoutMs = 30000,
+) {
   await page.fill('textarea[aria-label="Python code editor"]', code);
   await page.click('#kp-exercise-run');
-  await expect(page.locator('#kp-exercise-run')).toHaveText('Run', { timeout: 30000 });
+  await expect(page.locator('#kp-exercise-run')).toHaveText('Run', { timeout: timeoutMs });
 }
 
 /**
@@ -47,6 +60,15 @@ function exercise(page: import('@playwright/test').Page) {
 function caseVerdicts(page: import('@playwright/test').Page) {
   return exercise(page).getByTestId('case-verdict');
 }
+
+// Serialized deliberately, overriding the config's `fullyParallel`. Every test
+// here boots its own Pyodide runtime (~10MB of WASM plus a multi-second cold
+// start) and one of them deliberately pegs a CPU for ~28s to force the
+// timeout path. Run concurrently on a single machine they starve each other
+// and fail on wall-clock rather than on behaviour — which is also why CI
+// already pins `workers: 1`. This makes that requirement local to the spec
+// that needs it instead of a global setting nothing explains.
+test.describe.configure({ mode: 'serial' });
 
 test.describe('code judge — two-stack-queue', () => {
   test.beforeEach(async ({ page }) => {
@@ -100,7 +122,12 @@ test.describe('code judge — two-stack-queue', () => {
   test('an infinite loop times out without hanging the page, and a later run recovers', async ({
     page,
   }) => {
-    await runCode(page, INFINITE_LOOP);
+    // Playwright's default per-test budget is 30s, which this case cannot fit
+    // in: it deliberately burns four 5s per-case timeouts plus a worker
+    // respawn each (~28s measured), and then runs a second, passing solution
+    // to prove the page recovered.
+    test.setTimeout(180_000);
+    await runCode(page, INFINITE_LOOP, 90000);
     await expect(exercise(page).getByText('Time Limit Exceeded', { exact: false })).toBeVisible();
 
     // The worker was terminated and respawned — the page must still be usable.

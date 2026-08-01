@@ -42,19 +42,18 @@ const GUARD_RULES = ['@typescript-eslint/no-restricted-imports', 'no-restricted-
 
 /** Production paths: an SDK import here must be an error. */
 const GUARDED_PATHS = [
-  'lib/pbl/v2/agents/probe',
+  'lib/kp/probe',
+  'lib/lecture/generation/probe',
   'lib/server/probe',
   'app/api/probe/route',
   'components/probe',
   'packages/@openmaic/renderer/src/probe',
   'packages/@openmaic/storage/src/probe',
-  'lib/choreography/probe',
-  'lib/video-export/probe',
   'scripts/probe',
 ] as const;
 
-/** Deliberate exemptions: the entry point itself, offline harnesses, and tests. */
-const EXEMPT_PATHS = ['lib/ai/llm', 'eval/probe', 'tests/probe'] as const;
+/** Deliberate exemptions: the entry point itself and tests. */
+const EXEMPT_PATHS = ['lib/ai/llm', 'tests/probe'] as const;
 
 const EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs'] as const;
 
@@ -83,7 +82,7 @@ describe('LLM entry-point lint guard — coverage matrix', () => {
     }
   }
 
-  it('leaves the entry point, eval harnesses and tests exempt', async () => {
+  it('leaves the entry point and tests exempt', async () => {
     for (const base of EXEMPT_PATHS) {
       for (const [form, code] of Object.entries(BYPASS_FORMS)) {
         const filePath = `${base}.ts`;
@@ -99,21 +98,21 @@ describe('LLM entry-point lint guard — coverage matrix', () => {
   it('still enforces the pre-existing module boundaries it shares a rule key with', async () => {
     // The dynamic-import ban uses `no-restricted-syntax`, a key several boundary
     // blocks configure. Flat config REPLACES rule options per key, so a careless
-    // edit to the guard silently deletes those boundaries — assert two of them.
+    // edit to the guard silently deletes those boundaries — assert them here.
+    //
+    // This used to also cover lib/choreography and lib/video-export. Both were
+    // emptied when this fork dropped the classroom-video exporter, and their
+    // eslint blocks were removed in the P0 cleanup along with the directories,
+    // so those rows would now assert a boundary around nothing.
     const hostPathImport = "import x from '@/lib/foo';\nexport default x;\n";
     for (const filePath of [
       'packages/@openmaic/renderer/src/probe.ts',
       'packages/@openmaic/storage/src/probe.ts',
-      'lib/choreography/probe.ts',
     ]) {
       const errors = await errorsFor(filePath, hostPathImport);
       expect(errors, `${filePath} must still reject a host-app @/ import`).toContain(
         'no-restricted-syntax',
       );
     }
-
-    const reactImport = "import 'react';\nexport const a = 1;\n";
-    const choreographyErrors = await errorsFor('lib/choreography/probe.ts', reactImport);
-    expect(choreographyErrors).toContain('no-restricted-imports');
   });
 });

@@ -42,6 +42,25 @@ pnpm dev
 
 **公开部署前必须设置 `ACCESS_CODE`**：`/teach` 和 `/api/kp/publish` 除了这个环境变量（见 `middleware.ts`）以外没有任何登录鉴权。不设置的话，任何能访问到部署地址的人都能触发 LLM 生成（每次都是真实花费）、发布或覆盖任意知识点。本地开发可以不设。
 
+## 部署
+
+MAGIC 以**单进程 Node 容器 + 一块持久卷**的形式部署，不是 serverless。这是架构选择而非打包细节：知识点存在 SQLite 里（需要可写磁盘），而一次内容生成要跑 2.5–5 分钟（超过 serverless 函数的执行上限）。
+
+```bash
+docker build -t magic .
+docker volume create magic-data
+docker run -d -p 3000:3000 \
+  -v magic-data:/data \
+  -e DEEPSEEK_API_KEY=sk-... \
+  -e DEFAULT_MODEL=deepseek:deepseek-v4-pro \
+  -e ACCESS_CODE=your-code \
+  magic
+```
+
+**必须挂载 `/data`**，否则每次重启都会退回到仓库里的种子内容，教师发布的一切丢失。数据库路径由 `MAGIC_DB_PATH` 控制（容器内默认 `/data/magic.db`，本地开发默认 `./data/magic.db`）。
+
+`content/knowledge-points/*.json` 的角色是**启动种子 + 导出目标**：首次启动时，库里不存在的 id 会被导入；之后数据库是唯一真源，仓库里的 JSON 不会再覆盖它。
+
 ## 目录结构（与产品相关的部分）
 
 ```

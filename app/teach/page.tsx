@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TeachPreview } from '@/components/teach/TeachPreview';
+import { SiteHeader } from '@/components/site-header';
 import { knowledgePointSchema } from '@/lib/kp/schema';
 import type { KnowledgePoint } from '@/lib/kp/types';
 
@@ -89,7 +90,9 @@ export default function TeachPage() {
 
   if (phase === 'input' || phase === 'generating') {
     return (
-      <div className="mx-auto flex max-w-md flex-col gap-4 p-10">
+      <>
+        <SiteHeader />
+        <div className="mx-auto flex max-w-md flex-col gap-4 p-10">
         <h1 className="text-xl font-semibold">教师备课助手</h1>
         <p className="text-sm text-muted-foreground">
           输入一个知识点，AI 生成讲解结构、示例、常见误区和编程练习草稿供你审阅。
@@ -116,13 +119,16 @@ export default function TeachPage() {
         <Button onClick={handleGenerate} disabled={phase === 'generating' || !topic.trim()}>
           {phase === 'generating' ? '生成中…' : '生成讲解结构'}
         </Button>
-      </div>
+        </div>
+      </>
     );
   }
 
   if (phase === 'published') {
     return (
-      <div className="mx-auto flex max-w-md flex-col gap-4 p-10">
+      <>
+        <SiteHeader />
+        <div className="mx-auto flex max-w-md flex-col gap-4 p-10">
         <h1 className="text-xl font-semibold">已发布</h1>
         <p className="text-sm text-muted-foreground">
           &ldquo;{draft?.title}&rdquo; 已发布，学生现在可以在 /learn/{draft?.id} 看到它。
@@ -141,7 +147,8 @@ export default function TeachPage() {
             再写一个
           </Button>
         </div>
-      </div>
+        </div>
+      </>
     );
   }
 

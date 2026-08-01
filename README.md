@@ -42,6 +42,25 @@ Open `http://localhost:3000` and pick either part.
 
 **Set `ACCESS_CODE` before any public deployment.** `/teach` and `/api/kp/publish` have no login of any kind beyond this one environment variable (see `middleware.ts`). Without it, anyone who can reach the deployed URL can trigger LLM generation (a real cost every time) and publish or overwrite any knowledge point. Fine to leave unset for local development.
 
+## Deployment
+
+MAGIC deploys as a **single long-lived Node container with a persistent volume**, not as serverless functions. That is an architectural choice, not a packaging detail: knowledge points live in SQLite (needs a writable disk), and one content generation run takes 2.5–5 minutes (longer than a serverless function may run).
+
+```bash
+docker build -t magic .
+docker volume create magic-data
+docker run -d -p 3000:3000 \
+  -v magic-data:/data \
+  -e DEEPSEEK_API_KEY=sk-... \
+  -e DEFAULT_MODEL=deepseek:deepseek-v4-pro \
+  -e ACCESS_CODE=your-code \
+  magic
+```
+
+**Mounting `/data` is required.** Without it every restart falls back to the seed content in the repo and anything the teacher published is lost. The database path is controlled by `MAGIC_DB_PATH` (`/data/magic.db` in the container, `./data/magic.db` for local development).
+
+`content/knowledge-points/*.json` is a **seed source and an export target**: on first start, any id not already in the database is imported. After that the database is the source of truth and the repo's JSON never overwrites it again.
+
 ## Tests
 
 ```bash

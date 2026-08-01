@@ -1,0 +1,25 @@
+# node_modules must come from the deps stage, never from the host: better-sqlite3
+# is a native addon and a macOS/glibc build copied into the alpine image would
+# fail to load at runtime.
+node_modules
+**/node_modules
+.next
+**/dist
+**/.turbo
+
+# Runtime state — the database belongs on the mounted volume, not in the image.
+data
+
+.git
+.github
+.claude
+.worktrees
+.scratch
+.superpowers
+test-results
+playwright-report
+*.tsbuildinfo
+.env
+.env.*.local
+.DS_Store
+**/.DS_Store

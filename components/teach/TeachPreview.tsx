@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { KnowledgePointPage } from '@/components/knowledge/KnowledgePointPage';
 import { ModuleTabs } from '@/components/knowledge/ModuleTabs';
 import { TeacherNotesEditor } from './TeacherNotesEditor';
+import { SiteBrand } from '@/components/site-brand';
+import { GlobalControls } from '@/components/global-controls';
 import { LecturePlayer } from '@/components/lecture/LecturePlayer';
 import { cn } from '@/lib/utils';
 import type { KnowledgePoint } from '@/lib/kp/types';
@@ -44,13 +46,16 @@ export function TeachPreview({
   return (
     <div className="flex h-dvh flex-col">
       <div className="flex shrink-0 flex-col gap-3 border-b bg-background/95 px-6 py-3 backdrop-blur">
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            {previewMode === 'student'
-              ? `学生演示 — 学生打开 /learn/${draft.id} 会看到这个页面`
-              : '教师演示 — 仅教师可见，用于备课预演，学生看不到这份内容'}
-          </p>
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <SiteBrand />
+            <p className="truncate text-sm text-muted-foreground">
+              {previewMode === 'student'
+                ? `学生演示 — 学生打开 /learn/${draft.id} 会看到这个页面`
+                : '教师演示 — 仅教师可见，用于备课预演，学生看不到这份内容'}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             {error && <span className="text-xs text-red-600">{error}</span>}
             {!error && validationError && (
               <span className="text-xs text-amber-600">{validationError}</span>
@@ -61,6 +66,8 @@ export function TeachPreview({
             <Button size="sm" onClick={onPublish} disabled={publishing || !!validationError}>
               {publishing ? '发布中…' : '确认发布'}
             </Button>
+            <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+            <GlobalControls compact />
           </div>
         </div>
 

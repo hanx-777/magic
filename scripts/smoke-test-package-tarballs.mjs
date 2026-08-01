@@ -32,7 +32,7 @@ function pack(name) {
 }
 
 try {
-  const packageNames = ['dsl', 'storage', 'renderer', 'importer'];
+  const packageNames = ['dsl', 'storage', 'renderer'];
   const localPackages = new Set(packageNames.map((name) => `@openmaic/${name}`));
   // The smoke program executes the renderer root, whose optional chart and
   // highlighting peers are imported by that entry. Other optional peers remain
@@ -86,9 +86,6 @@ try {
   writeFileSync(
     join(consumerDirectory, 'smoke.mjs'),
     `import assert from 'node:assert/strict';
-import { stat } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { RUNTIME_DSL_VERSION, validateRuntimeSession } from '@openmaic/dsl';
 import { DOCUMENT_PG_SCHEMA } from '@openmaic/storage';
 import { SlideCanvas } from '@openmaic/renderer';
@@ -97,11 +94,6 @@ assert.equal(typeof RUNTIME_DSL_VERSION, 'string');
 assert.equal(typeof validateRuntimeSession, 'function');
 assert.match(DOCUMENT_PG_SCHEMA, /CREATE TABLE IF NOT EXISTS document_stages/);
 assert.equal(typeof SlideCanvas, 'function');
-
-const importerEntry = fileURLToPath(import.meta.resolve('@openmaic/importer'));
-assert((await stat(importerEntry)).isFile());
-const importerRequireEntry = createRequire(import.meta.url).resolve('@openmaic/importer');
-assert((await stat(importerRequireEntry)).isFile());
 
 for (const subpath of [
   'runtime/http',
