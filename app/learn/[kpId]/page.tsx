@@ -11,5 +11,8 @@ export default async function LearnKnowledgePointPage({
   const kp = await getPublishedKnowledgePoint(kpId);
   if (!kp) notFound();
 
-  return <KnowledgePointPage kp={kp} />;
+  // trackProgress only here: this is the one route a real student works
+  // through, so it is the only one whose activity belongs in the class
+  // records. The teacher preview renders the same component without it.
+  return <KnowledgePointPage kp={kp} trackProgress />;
 }

@@ -41,6 +41,81 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    name: 'students_and_progress',
+    up: `
+      CREATE TABLE students (
+        id            TEXT PRIMARY KEY,
+        class_id      TEXT NOT NULL,
+        student_no    TEXT NOT NULL,
+        display_name  TEXT NOT NULL,
+        created_at    INTEGER NOT NULL,
+        last_seen_at  INTEGER,
+        UNIQUE (class_id, student_no)
+      );
+
+      -- One row per submitted concept-check run. Kept per-attempt rather than
+      -- one-row-per-student so a teacher can see whether a student improved on
+      -- a second pass, not just their latest score.
+      CREATE TABLE concept_attempts (
+        id             TEXT PRIMARY KEY,
+        student_id     TEXT NOT NULL REFERENCES students(id),
+        kp_id          TEXT NOT NULL,
+        attempt_no     INTEGER NOT NULL,
+        correct_count  INTEGER NOT NULL,
+        total          INTEGER NOT NULL,
+        created_at     INTEGER NOT NULL
+      );
+      CREATE INDEX idx_ca_student_kp ON concept_attempts(student_id, kp_id);
+      CREATE INDEX idx_ca_kp ON concept_attempts(kp_id);
+
+      -- Question-level, so "70% of the class picked B on Q3" is one query.
+      -- That per-option breakdown is the single most actionable number the
+      -- dashboard can give a teacher, and it is unrecoverable from a score.
+      CREATE TABLE concept_answers (
+        attempt_id   TEXT NOT NULL REFERENCES concept_attempts(id),
+        question_id  TEXT NOT NULL,
+        selected     TEXT NOT NULL,
+        is_correct   INTEGER NOT NULL,
+        PRIMARY KEY (attempt_id, question_id)
+      );
+
+      -- Every run, not just the last one: how a student got from a failing
+      -- submission to a passing one is the part with teaching value.
+      CREATE TABLE code_submissions (
+        id            TEXT PRIMARY KEY,
+        student_id    TEXT NOT NULL REFERENCES students(id),
+        kp_id         TEXT NOT NULL,
+        code          TEXT NOT NULL,
+        verdict       TEXT NOT NULL,
+        passed_cases  INTEGER NOT NULL,
+        total_cases   INTEGER NOT NULL,
+        total_ms      REAL,
+        report        TEXT,
+        created_at    INTEGER NOT NULL
+      );
+      CREATE INDEX idx_cs_student_kp ON code_submissions(student_id, kp_id);
+      CREATE INDEX idx_cs_kp ON code_submissions(kp_id);
+
+      -- Materialized on write. The dashboard and the /learn badges read this
+      -- directly instead of aggregating across the two tables above on every
+      -- page view.
+      CREATE TABLE kp_progress (
+        student_id        TEXT NOT NULL REFERENCES students(id),
+        kp_id             TEXT NOT NULL,
+        lecture_finished  INTEGER NOT NULL DEFAULT 0,
+        concept_best      INTEGER,
+        concept_total     INTEGER,
+        code_solved       INTEGER NOT NULL DEFAULT 0,
+        submission_count  INTEGER NOT NULL DEFAULT 0,
+        first_seen_at     INTEGER NOT NULL,
+        last_active_at    INTEGER NOT NULL,
+        PRIMARY KEY (student_id, kp_id)
+      );
+      CREATE INDEX idx_progress_kp ON kp_progress(kp_id);
+    `,
+  },
 ];
 
 /**

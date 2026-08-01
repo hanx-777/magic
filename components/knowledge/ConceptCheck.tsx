@@ -9,16 +9,29 @@ import { cn } from '@/lib/utils';
 import { gradeChoiceQuestions, toArray, type QuestionResult } from '@/lib/quiz/grading';
 import type { ConceptCheckQuestion } from '@/lib/kp/types';
 
+export interface ConceptCheckProps {
+  questions: ConceptCheckQuestion[];
+  /** Called with the graded answers on submit, so they can be persisted. */
+  onSubmitted?: (
+    answers: Array<{ questionId: string; selected: string[]; isCorrect: boolean }>,
+  ) => void;
+  /** A previous attempt's answers, restored so a refresh doesn't erase work. */
+  initialAnswers?: Record<string, string[]>;
+}
+
 /**
- * A concept check is a few single/multiple-choice questions graded
- * instantly and deterministically by lib/quiz/grading.ts — no LLM call, no
- * short_answer support (that would need one), no persistence beyond this
- * component's own state (a page reload resets it, which is an acceptable
- * MVP tradeoff — the full event-sourced quiz-attempt runtime this replaced
- * was built for a very different, higher-stakes assessment product).
+ * A concept check is a few single/multiple-choice questions graded instantly
+ * and deterministically by lib/quiz/grading.ts — no LLM call, no
+ * short_answer support (that would need one).
+ *
+ * Grading stays entirely local; `onSubmitted` only reports the outcome.
+ * Keeping the judgement client-side means the answer key has to be in the
+ * page anyway (it already is, to show explanations), so moving grading to
+ * the server would add a round trip and change nothing about what a curious
+ * student can see.
  */
-export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] }) {
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+export function ConceptCheck({ questions, onSubmitted, initialAnswers }: ConceptCheckProps) {
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>(initialAnswers ?? {});
   const [results, setResults] = useState<QuestionResult[] | null>(null);
 
   const allAnswered = questions.every((q) => toArray(answers[q.id]).length > 0);
@@ -37,7 +50,15 @@ export function ConceptCheck({ questions }: { questions: ConceptCheckQuestion[] 
   };
 
   const handleSubmit = () => {
-    setResults(gradeChoiceQuestions(questions, answers));
+    const graded = gradeChoiceQuestions(questions, answers);
+    setResults(graded);
+    onSubmitted?.(
+      graded.map((r) => ({
+        questionId: r.questionId,
+        selected: toArray(answers[r.questionId]),
+        isCorrect: r.correct === true,
+      })),
+    );
   };
 
   const resultFor = (id: string) => results?.find((r) => r.questionId === id);

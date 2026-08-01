@@ -40,7 +40,27 @@ pnpm dev
 
 Open `http://localhost:3000` and pick either part.
 
-**Set `ACCESS_CODE` before any public deployment.** `/teach` and `/api/kp/publish` have no login of any kind beyond this one environment variable (see `middleware.ts`). Without it, anyone who can reach the deployed URL can trigger LLM generation (a real cost every time) and publish or overwrite any knowledge point. Fine to leave unset for local development.
+## Identity and class
+
+Two roles, told apart by which code was entered (see `middleware.ts`, `lib/auth/session.ts`):
+
+| Variable | Opens |
+|---|---|
+| `TEACHER_CODE` | `/teach` (authoring/publishing), `/teach/roster`, `/teach/class` |
+| `CLASS_CODE` | `/learn` — students also enter a **student number**, which must already be on the roster |
+| `SESSION_SECRET` | Signs the session cookie; falls back to `ACCESS_CODE` |
+
+**With none of these set the deployment is completely open**, and anyone who reaches it can trigger LLM generation (real money every time) and overwrite knowledge points. A standing banner marks that state. Fine to leave unset locally.
+
+Flow: teacher enters with `TEACHER_CODE` → imports a roster at `/teach/roster` (paste `number,name` per line) → students enter with `CLASS_CODE` plus their own number. A number that isn't on the roster is rejected; self-enrolment is deliberately not offered, since one typo would otherwise corrupt the class data. Re-importing updates names without creating duplicate students, so existing records stay attached.
+
+**A student number is not an anti-cheating mechanism.** It is not a secret and one student can enter another's. It is enough to separate and attribute the work of a cooperating class, which is what a small trial needs — don't treat these records as proof of authorship for grading without corroboration.
+
+## Learning records
+
+Every concept-check submission and every code run is stored in `data/magic.db`, so a refresh, a different device, or a closed browser loses nothing — reopening a knowledge point restores the previous answers and code. A failed submission is buffered locally behind an "unsynced" badge and retried automatically once the network returns.
+
+`/teach/class` shows, per knowledge point: how many students started, how many finished the lecture, the average concept-check score, and how many solved the exercise. Opening one shows **per-question accuracy with the distribution across options** (which is what tells a teacher what to reteach), the full roster **including students who never started**, and the code-submission stream newest first with the code expandable. CSV export is in the corner.
 
 ## Deployment
 

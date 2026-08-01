@@ -1,9 +1,11 @@
 import Link from 'next/link';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { SiteHeader } from '@/components/site-header';
 import { listPublishedKnowledgePoints } from '@/lib/kp/store';
+import { getSession } from '@/lib/auth/server';
+import { listStudentProgress, type KpProgress } from '@/lib/progress/store';
 import { cn } from '@/lib/utils';
 
 /**
@@ -30,8 +32,45 @@ function DifficultyDots({ level }: { level: 1 | 2 | 3 | 4 | 5 }) {
   );
 }
 
+/** Compact per-knowledge-point状态 for the signed-in student's own card. */
+function ProgressChips({ p }: { p: KpProgress }) {
+  const solved = p.codeSolved;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+      {p.conceptBest != null && p.conceptTotal != null && (
+        <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums text-muted-foreground">
+          概念 {p.conceptBest}/{p.conceptTotal}
+        </span>
+      )}
+      {p.submissionCount > 0 && (
+        <span
+          className={cn(
+            'flex items-center gap-1 rounded-full px-2 py-0.5',
+            solved
+              ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-400'
+              : 'bg-muted text-muted-foreground',
+          )}
+        >
+          {solved && <CheckCircle2 className="h-3 w-3" />}
+          {solved ? '练习已通过' : `练习 ${p.submissionCount} 次`}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default async function LearnIndexPage() {
   const points = await listPublishedKnowledgePoints();
+
+  // Badges are personal, so they only exist for a student session. A teacher
+  // browsing /learn sees the plain list — their own clicking around is not
+  // learning progress and is never recorded.
+  const session = await getSession();
+  const progress = new Map<string, KpProgress>(
+    session?.role === 'student'
+      ? listStudentProgress(session.sub).map((p) => [p.kpId, p])
+      : [],
+  );
 
   return (
     <>
@@ -56,6 +95,7 @@ export default async function LearnIndexPage() {
                   <CardContent className="flex flex-col gap-2 pt-0">
                     <CardTitle className="text-base font-medium leading-snug">{kp.title}</CardTitle>
                     <DifficultyDots level={kp.difficulty} />
+                    {progress.has(kp.id) && <ProgressChips p={progress.get(kp.id)!} />}
                   </CardContent>
                 </Card>
               </Link>

@@ -24,12 +24,17 @@ const VERDICT_CLASS: Record<CaseReport['verdict'], string> = {
 
 export interface PyodideRunnerProps {
   exercise: CodeConfig;
-  /** Called with the judge report after every run, for the diagnosis layer (Phase 3). */
+  /** Called with the judge report after every run — the persistence hook. */
   onResult?: (report: JudgeReport, submittedCode: string) => void;
+  /**
+   * A previously submitted solution, restored in place of `starterCode` so a
+   * refresh (or a different device) does not throw away work in progress.
+   */
+  initialCode?: string;
 }
 
-export function PyodideRunner({ exercise, onResult }: PyodideRunnerProps) {
-  const [code, setCode] = useState(exercise.starterCode);
+export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunnerProps) {
+  const [code, setCode] = useState(initialCode ?? exercise.starterCode);
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<JudgeReport | null>(null);
   const [diagnosis, setDiagnosis] = useState<DiagnosisResult | null>(null);

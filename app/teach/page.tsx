@@ -91,7 +91,16 @@ export default function TeachPage() {
   if (phase === 'input' || phase === 'generating') {
     return (
       <>
-        <SiteHeader />
+        <SiteHeader>
+          <div className="flex items-center gap-3 text-sm">
+            <Link href="/teach/class" className="text-muted-foreground hover:text-foreground">
+              学情
+            </Link>
+            <Link href="/teach/roster" className="text-muted-foreground hover:text-foreground">
+              花名册
+            </Link>
+          </div>
+        </SiteHeader>
         <div className="mx-auto flex max-w-md flex-col gap-4 p-10">
         <h1 className="text-xl font-semibold">教师备课助手</h1>
         <p className="text-sm text-muted-foreground">

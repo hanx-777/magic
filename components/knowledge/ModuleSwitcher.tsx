@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button';
 import { SiteBrand } from '@/components/site-brand';
 import { GlobalControls } from '@/components/global-controls';
+import { SyncBadge } from '@/components/sync-badge';
 import { cn } from '@/lib/utils';
 
 export interface ModuleDef {
@@ -113,6 +114,7 @@ export function ModuleSwitcher({ modules, eyebrow, title, backHref, embedded = f
             </Button>
             {!embedded && (
               <>
+                <SyncBadge />
                 <span className="mx-1 h-4 w-px bg-border" aria-hidden />
                 <GlobalControls compact />
               </>

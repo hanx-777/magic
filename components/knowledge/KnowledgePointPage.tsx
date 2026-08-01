@@ -10,6 +10,8 @@ import { ModuleSwitcher, type ModuleDef } from './ModuleSwitcher';
 import { PyodideRunner } from '@/components/code-judge/PyodideRunner';
 import { ExerciseEditPanel } from '@/components/code-judge/ExerciseEditPanel';
 import { LecturePlayer } from '@/components/lecture/LecturePlayer';
+import { useKpProgress } from '@/lib/progress/use-kp-progress';
+import { reportProgress } from '@/lib/progress/client';
 import type { KnowledgePoint } from '@/lib/kp/types';
 
 export interface KnowledgePointPageProps {
@@ -18,6 +20,12 @@ export interface KnowledgePointPageProps {
   /** Teacher authoring workspace only — lets each module surface a "编辑" tab/panel over its text content. */
   editable?: boolean;
   onDraftChange?: (recipe: (kp: KnowledgePoint) => void) => void;
+  /**
+   * Persist and restore the signed-in student's work. Only the real student
+   * route passes this; the teacher preview leaves it off so a teacher trying
+   * out their own draft never writes rows into the class's records.
+   */
+  trackProgress?: boolean;
 }
 
 /**
@@ -32,8 +40,15 @@ export interface KnowledgePointPageProps {
  * route (/learn/[kpId]) never passes them, so its rendering is byte-for-byte
  * unchanged. Only app/teach's TeachPreview passes them.
  */
-export function KnowledgePointPage({ kp, embedded = false, editable = false, onDraftChange }: KnowledgePointPageProps) {
+export function KnowledgePointPage({
+  kp,
+  embedded = false,
+  editable = false,
+  onDraftChange,
+  trackProgress = false,
+}: KnowledgePointPageProps) {
   const canEdit = editable && !!onDraftChange;
+  const { initialAnswers, initialCode, loaded } = useKpProgress(kp.id, trackProgress);
 
   function renderLectureContent(isActive: boolean) {
     return (
@@ -105,7 +120,21 @@ export function KnowledgePointPage({ kp, embedded = false, editable = false, onD
                 </div>
               ) : (
                 <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-3 overflow-y-auto p-6 sm:p-8">
-                  <ConceptCheck questions={kp.conceptCheck} />
+                  {/* Held back until the restore fetch resolves: ConceptCheck
+                      seeds its answers from props on first render only, so
+                      mounting early would strand a student on a blank form
+                      with their saved answers unreachable. */}
+                  {loaded && (
+                    <ConceptCheck
+                      questions={kp.conceptCheck}
+                      initialAnswers={initialAnswers ?? undefined}
+                      onSubmitted={
+                        trackProgress
+                          ? (answers) => void reportProgress({ kind: 'concept', kpId: kp.id, answers })
+                          : undefined
+                      }
+                    />
+                  )}
                 </div>
               ),
           } satisfies ModuleDef,
@@ -122,7 +151,26 @@ export function KnowledgePointPage({ kp, embedded = false, editable = false, onD
               onChange={(next) => onDraftChange!((draft) => void (draft.exercise = next))}
             />
           )}
-          <PyodideRunner exercise={kp.exercise} />
+          {loaded && (
+            <PyodideRunner
+              exercise={kp.exercise}
+              initialCode={initialCode ?? undefined}
+              onResult={
+                trackProgress
+                  ? (report, submittedCode) =>
+                      void reportProgress({
+                        kind: 'code',
+                        kpId: kp.id,
+                        code: submittedCode,
+                        verdict: report.verdict,
+                        passedCases: report.cases.filter((c) => c.verdict === 'AC').length,
+                        totalCases: report.cases.length,
+                        totalMs: report.totalMs,
+                      })
+                  : undefined
+              }
+            />
+          )}
         </div>
       ),
     },
