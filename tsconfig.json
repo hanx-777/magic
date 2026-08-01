@@ -35,8 +35,6 @@
     "dist",
     "packages/*/src",
     "packages/docs",
-    "openclaw",
-    "e2e",
-    "render-service"
+    "e2e"
   ]
 }
