@@ -14,9 +14,18 @@ lib/prompts/
 │   └── <prompt-id>/
 │       ├── system.md     ← required
 │       └── user.md       ← optional (mostly for offline generation prompts)
-└── snippets/
+└── snippets/              ← not present today; see note below
     └── <snippet-id>.md   ← reusable blocks referenced via {{snippet:…}}
 ```
+
+Templates currently in the tree: `kp-author`, `student-lecture`,
+`teacher-lecture`, `code-diagnose`, and the four Ultra Interaction widget
+generators (`simulation-content`, `game-content`, `visualization3d-content`,
+`procedural-skill-content`).
+
+There is **no `snippets/` directory at present**. The `{{snippet:…}}`
+mechanism documented below is implemented and supported, but no current
+template uses it.
 
 ## Template syntax
 
@@ -38,10 +47,9 @@ Conditional blocks read from the same `variables` record passed to
 ## Naming conventions
 
 - **Placeholder names use `camelCase`.** Example: `{{agentName}}`, `{{stateContext}}`.
-- **Template IDs use `kebab-case`.** Example: `agent-system`, `pbl-design`.
-- `lib/prompts/templates/slide-content/{system,user}.md` still uses legacy
-  `snake_case` placeholders (`{{canvas_width}}`, `{{canvas_height}}`). This
-  predates the camelCase convention; don't imitate it when writing new templates.
+- **Template IDs use `kebab-case`.** Example: `kp-author`, `student-lecture`.
+- Some inherited OpenMAIC templates use legacy `snake_case` placeholders.
+  That predates the camelCase convention; don't imitate it in new templates.
 
 ## Adding a new prompt
 

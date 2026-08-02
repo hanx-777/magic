@@ -4,6 +4,8 @@ A verifiable programming learning platform for a Data Structures & Algorithms co
 
 [简体中文](./README-zh.md) (primary — this project targets a Chinese-language audience; the Chinese README is kept more current)
 
+For what the project is and how the pieces fit together, see [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md); for what was reused, rebuilt or newly written and the honest list of known gaps, see [DELIVERY.md](./DELIVERY.md).
+
 ## What this is
 
 MAGIC has two parts:
@@ -21,7 +23,7 @@ LICENSE and copyright notice are preserved unchanged (MIT, © THU-MAIC).
 git clone <this-repo>
 cd <this-repo>
 corepack enable pnpm   # if pnpm isn't already available
-pnpm install           # also builds 6 workspace packages (@openmaic/dsl, etc.)
+pnpm install           # also builds 3 workspace packages (@openmaic/dsl, storage, renderer)
 cp .env.example .env.local
 ```
 

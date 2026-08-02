@@ -1,5 +1,10 @@
 # maic-renderer 设计稿（v1：只读画布）
 
+> **Fork note (MAGIC).** This fork ships only the read-only canvas. The
+> `editing/` and `snapshot/` subtrees discussed below were removed; see
+> README.md. The design rationale is kept for context on why the read-only
+> boundary is drawn where it is.
+
 > 配套计划：`docs/superpowers/plans/2026-05-28-maic-renderer-package.md`
 > 原始 spec：`docs/superpowers/specs/2026-05-28-maic-renderer-package-design.md`
 

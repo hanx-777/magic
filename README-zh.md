@@ -4,6 +4,8 @@
 
 [English](./README.md)
 
+想了解「这个项目到底是什么、各部分怎么串起来」，看 [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md)；想了解「哪些是复用、哪些是新写、还有哪些已知缺口」，看 [DELIVERY.md](./DELIVERY.md)。
+
 ## 这是什么
 
 MAGIC 由两大部分组成：
@@ -21,7 +23,7 @@ LICENSE 与版权声明完整保留（MIT，Copyright THU-MAIC）。
 git clone <this-repo>
 cd <this-repo>
 corepack enable pnpm   # 如果本机没有 pnpm
-pnpm install           # 会顺带构建 6 个 workspace 包（@openmaic/dsl 等）
+pnpm install           # 会顺带构建 3 个 workspace 包（@openmaic/dsl、storage、renderer）
 cp .env.example .env.local
 ```
 
@@ -87,21 +89,34 @@ docker run -d -p 3000:3000 \
 ## 目录结构（与产品相关的部分）
 
 ```
-app/learn/             学生端路由（列表 + 知识点详情页）
-app/teach/             教师端路由（生成/预览/发布）
+app/enter/             进入页（教师码 / 班级码+学号）
+app/learn/             学生端路由（卡片列表 + 全屏模块切换详情页）
+app/teach/             教师端路由（生成/预览/编辑/发布）
+app/teach/roster/      花名册导入与停用/恢复
+app/teach/class/       学情总表 + 单知识点学情
+app/api/auth/          登录/当前会话/登出
 app/api/kp/            知识点生成/发布 API
+app/api/progress/      学习记录写入与回填
+app/api/roster/        花名册 API
+app/api/class/         学情 CSV 导出
 app/api/code-diagnose  判题失败诊断 API
-components/knowledge/  学生页面渲染组件（讲解/图示/概念检查）
+components/knowledge/  学生页面渲染组件（讲解/图示/概念检查 + 各类编辑器）
 components/lecture/    讲解演示播放器（PPT 画布 + 课堂动作 + 互动组件）
-components/teach/      教师端预览（学生演示/教师演示切换）
-components/code-judge/ 判题 UI
-lib/kp/                知识点数据模型（zod 校验 + 文件系统存储）
+components/teach/      教师端预览（学生演示/教师演示切换、教师笔记编辑）
+components/code-judge/ 判题 UI（语法高亮编辑器 + 练习编辑面板）
+lib/auth/              会话签发/验签、签名密钥解析
+lib/db/                SQLite 连接与顺序迁移
+lib/kp/                知识点数据模型（zod 校验 + 库存储/版本/归档）
+lib/students/          花名册
+lib/progress/          学习记录与班级统计
 lib/lecture/           讲解演示引擎（动作执行器/播放状态机/生成管线）
 lib/code-judge/        判题引擎（协议/归一化/运行时/诊断）
-public/pyodide-worker.js  判题执行环境（Web Worker）
-content/knowledge-points/ 已发布的知识点内容（JSON，一个文件一个知识点）
 lib/ai/, lib/server/   多 LLM Provider 抽象（复用自 OpenMAIC）
-packages/@openmaic/renderer  真 PPT 画布渲染（复用自 OpenMAIC，只用只读部分，不用编辑器）
+public/pyodide-worker.js  判题执行环境（Web Worker）
+content/knowledge-points/ 知识点种子内容（启动导入 + 导出目标）
+data/magic.db          运行时数据库（gitignored，容器里挂在持久卷上）
+instrumentation.ts     启动钩子：把会话密钥注入进程环境供 Edge middleware 使用
+packages/@openmaic/renderer  真 PPT 画布渲染（复用自 OpenMAIC，本 fork 只保留只读画布）
 packages/@openmaic/dsl       幻灯片/动作类型契约（复用自 OpenMAIC）
 ```
 

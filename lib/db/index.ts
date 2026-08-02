@@ -17,7 +17,10 @@ const log = createLogger('Db');
 let db: Database.Database | null = null;
 
 export function databasePath(): string {
-  return process.env.MAGIC_DB_PATH ?? path.join(process.cwd(), 'data', 'magic.db');
+  // `||` and a trim, not `??`: copying .env.example yields `MAGIC_DB_PATH=`,
+  // an empty string, which is not nullish and would otherwise be used as the
+  // database path.
+  return process.env.MAGIC_DB_PATH?.trim() || path.join(process.cwd(), 'data', 'magic.db');
 }
 
 export function getDb(): Database.Database {

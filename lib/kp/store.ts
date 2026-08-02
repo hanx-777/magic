@@ -81,7 +81,12 @@ interface Row {
 }
 
 function contentDir(): string {
-  return process.env.MAGIC_CONTENT_DIR ?? path.join(process.cwd(), 'content', 'knowledge-points');
+  // See databasePath(): an empty env var from a copied .env.example must fall
+  // through to the default, which `??` would not do.
+  return (
+    process.env.MAGIC_CONTENT_DIR?.trim() ||
+    path.join(process.cwd(), 'content', 'knowledge-points')
+  );
 }
 
 function parseKnowledgePoint(raw: unknown, source: string): KnowledgePoint | null {

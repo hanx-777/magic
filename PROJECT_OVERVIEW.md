@@ -4,19 +4,29 @@
 
 ## 一句话介绍
 
-MAGIC 是一个面向《数据结构与算法》课程的教学平台，由两部分组成：**学生端**——一个把"看讲解、做概念检查、写代码练习"合并在同一页面里的知识点学习页；**教师端**——一个教师输入知识点、AI 生成讲解演示草稿、预览后一键发布的备课助手。发布出来的内容，就是学生端看到的内容——两端共享同一份数据，不是两个各自为政的系统。
+MAGIC 是一个面向《数据结构与算法》课程的教学平台，由两部分组成：**学生端**——一个把"看讲解、做概念检查、写代码练习"合并在同一页面里的知识点学习页；**教师端**——一个教师输入知识点、AI 生成讲解演示草稿、预览并编辑后一键发布的备课助手，外加一块看得见全班学情的面板。发布出来的内容，就是学生端看到的内容——两端共享同一份数据，不是两个各自为政的系统。
 
 ## 这是什么产品
 
+### 进入（`/enter`）
+
+系统有两种角色，用两个不同的进入码区分：教师用 `TEACHER_CODE`，学生用 `CLASS_CODE` + 自己的**学号**（学号必须已在教师导入的花名册上，不允许自助注册）。会话是一个签名 Cookie，携带身份和角色。
+
+一个都不配进入码时，整个部署不设防——这是本地开发模式，页面顶部会常驻警示横幅。
+
+**学号不是防作弊机制**：它不是秘密，同学之间可以互相冒用。它的作用是把一个班里配合使用的学生的作业区分开、归属到人，仅此而已。
+
 ### 学生端（`/learn`）
 
-`/learn` 列出所有已发布的知识点，`/learn/[kpId]` 是每个知识点的详情页。这个详情页不是一篇长文章往下滚动看完，而是一个**全屏模块切换器**：讲解、概念检查、编程练习是三个各自占满屏幕的"模块"，通过顶部的上一模块/下一模块按钮切换，也可以点开"展开"直接跳到任意一个模块。
+`/learn` 列出所有已发布的知识点（卡片网格，带自己的完成度角标），`/learn/[kpId]` 是每个知识点的详情页。这个详情页不是一篇长文章往下滚动看完，而是一个**全屏模块切换器**：讲解、概念检查、编程练习是三个各自占满屏幕的"模块"，通过顶部的上一模块/下一模块按钮切换，也可以点开"展开"直接跳到任意一个模块。
 
 - **讲解模块**：真正的 PPT 演示——可以翻页/播放的幻灯片，配合高亮、激光笔、白板书写等"课堂动作"，由单一讲解者的字幕文字讲解（没有语音）。部分知识点这一页里还会插入一个 **Ultra Interaction 互动组件**：一个可以真实操作的小程序（比如一个二分查找模拟器，拖动滑块、点按钮观察过程），跑在浏览器沙箱里。没有讲解演示数据的旧知识点会自动降级成纯文字讲解，不会白屏。
 - **概念检查模块**：几道单选/多选题，提交后立即判分（没有概念检查题的知识点这一模块不存在，不会展示空白页）。
-- **编程练习模块**：一段 Python 代码编辑器 + Run 按钮。学生提交的代码在浏览器里通过 WebAssembly 版 Python（Pyodide）**真实执行**，不是模拟判断——同一份代码、同一组测试用例，反复提交结果逐字节一致。判题失败时还有一次 LLM 调用给出"大概错在哪"的诊断提示（只解释，不改判）。
+- **编程练习模块**：一段带语法高亮的 Python 代码编辑器 + Run 按钮。学生提交的代码在浏览器里通过 WebAssembly 版 Python（Pyodide）**真实执行**，不是模拟判断——同一份代码、同一组测试用例，反复提交结果逐字节一致。判题失败时还有一次 LLM 调用给出"大概错在哪"的诊断提示（只解释，不改判）。
 
 切换模块不会丢失状态：翻到第 3 页的讲解、敲了一半的代码，切到别的模块再切回来都还在原地。
+
+**做过的一切都会留下来**：每一次概念检查作答、每一次代码运行都会入库，刷新、换设备、关掉浏览器都不会丢，重新进入知识点页面会回填上次的作答与代码。提交失败时先存在本地并显示「未同步」角标，网络恢复后自动重试，且重试不会产生重复记录。
 
 ### 教师端（`/teach`）
 
@@ -26,29 +36,51 @@ MAGIC 是一个面向《数据结构与算法》课程的教学平台，由两�
 2. **学生端讲解演示**——一套独立的 PPT 幻灯片 + 课堂动作脚本，最多包含一页 Ultra Interaction 互动组件。
 3. **教师端讲解演示**——另一套完全独立的幻灯片，内容是"这堂课该怎么讲、学生容易在哪卡住"，直接把常见误区做成幻灯片摆出来，这部分学生端永远看不到。
 
-生成完之后进入预览：可以在"学生演示 / 教师演示"两个标签之间切换，看到的分别是这两套独立生成的内容（不是同一份数据打个可见性标记）。确认无误后点"确认发布"，内容被写入磁盘，学生端 `/learn/[kpId]` 立刻能看到。
+生成完之后进入预览：可以在"学生演示 / 教师演示"两个标签之间切换，看到的分别是这两套独立生成的内容（不是同一份数据打个可见性标记）。**每个模块都有"预览 / 编辑"两个页签**，可以直接改讲解文字、概念检查题目与正确答案、编程练习的描述/起始代码/测试用例/提示，以及教师笔记；编程练习的编辑面板是叠加式的，展开编辑不会打断已经在跑的判题。改到不符合 schema 时"确认发布"会被禁用并说明原因。确认后发布，学生端 `/learn/[kpId]` 立刻能看到。
+
+### 教师端学情（`/teach/class`、`/teach/roster`）
+
+- `/teach/roster`：粘贴「学号,姓名」导入花名册。重复导入不会产生重复学生，只更新姓名，已有记录保持不变。移除学生是**停用**而不是删除——停用后不能再登录，但已交的作业仍完整保留在学情里，且可以恢复。
+- `/teach/class`：每个知识点的进入人数、看过讲解人数、概念检查均分、练习通过人数。
+- `/teach/class/[kpId]`：**按题的正确率与每个选项的选择分布**（直接指向下一节课要重讲什么，这个数字从总分里是恢复不出来的）、**含未开始学生在内**的全员名单（没开始的那几行恰恰是老师最需要看到的）、按时间倒序的代码提交流（可展开看代码，保留每一次而不只是最后一次——学生怎么从 WA 改到 AC 才是有教学价值的部分）。右上角可导出 CSV。
 
 ## 项目的来龙去脉（为什么长这样）
 
-这个仓库不是从零写的，理解它的设计经历过三轮迭代，会更容易看懂现在的取舍。
+这个仓库不是从零写的，理解它的设计经历过几轮迭代，会更容易看懂现在的取舍。
 
 ### 第一轮：从 OpenMAIC 做减法
 
-代码 fork 自 [THU-MAIC/OpenMAIC](https://github.com/THU-MAIC/OpenMAIC)（MIT 协议，版权归 THU-MAIC，LICENSE 原样保留）。OpenMAIC 本身是一个更大、更通用的"AI 直播课堂"产品——多智能体轮流发言、语音合成/识别、PPT 生成、PBL 项目式学习、视频导出、图像生成、文档解析等等。第一轮改造把这些和"知识点学习+备课"这个目标无关的部分整体删掉，只留下并复用了两块已经验证过的硬核技术：浏览器端真实执行代码（Pyodide/WASM）、多 LLM Provider 抽象。新写了知识点数据模型、判题引擎、诊断层、学生页面、教师端发布闭环。
+代码 fork 自 [THU-MAIC/OpenMAIC](https://github.com/THU-MAIC/OpenMAIC)（MIT 协议，版权归 THU-MAIC，LICENSE 原样保留）。OpenMAIC 本身是一个更大、更通用的"AI 直播课堂"产品——多智能体轮流发言、语音合成/识别、PPT 生成、PBL 项目式学习、视频导出、图像生成、文档解析等等。第一轮改造把这些和"知识点学习+备课"这个目标无关的部分整体删掉，只留下并复用了两块已经验证过的硬核技术：浏览器端真实执行代码（Pyodide/WASM）、多 LLM Provider 抽象。
 
 ### 第二轮：把讲解演示/课堂动作/互动组件恢复回来
 
-第一轮做减法做过头了——把"多智能体/语音"这些真正要去掉的东西，和"幻灯片演示引擎、课堂动作（高亮/揭示/画板）、Ultra Interaction 互动组件"这些其实很有价值的交互层一起当作陪葬品删掉了，导致学生端讲解变成了纯文字滚动块。第二轮把这三块**按 OpenMAIC 原样恢复**：复用 `@openmaic/renderer` 的真实 PPT 画布、恢复全部四种 Ultra Interaction 组件类型，同时继续保持"没有语音""单一讲解者角色"这两条减法不变，并给学生端、教师端各自设计了独立的讲解演示（不是共享一份数据）。这一轮还接上了真实的多阶段 LLM 生成管线，让教师端真的能"生成"这些讲解演示，而不只是能"播放"手写的样例。
+第一轮做减法做过头了——把"多智能体/语音"这些真正要去掉的东西，和"幻灯片演示引擎、课堂动作、Ultra Interaction 互动组件"这些其实很有价值的交互层一起当作陪葬品删掉了，导致学生端讲解变成了纯文字滚动块。第二轮把这三块**按 OpenMAIC 原样恢复**，同时继续保持"没有语音""单一讲解者角色"两条减法不变，并给学生端、教师端各自设计了独立的讲解演示。这一轮还接上了真实的多阶段 LLM 生成管线。
 
 ### 第三轮：页面交互与视觉打磨
 
-前两轮做完之后，学生端整体还是"竖直滚动"的老布局——外层容器没跟着讲解演示的翻页交互一起变。第三轮把整个学生详情页改成全屏模块切换器（这份文档"学生端"一节描述的样子），并且重做了首页——原来的首页从项目一开始就是占位实现，这次参照 Claude.ai 首页的设计语言（大号友好标题 + 醒目的主操作区）补齐了视觉设计。
+学生详情页从"竖直滚动"改成全屏模块切换器，首页从占位实现改成正式设计。
+
+### 第四轮：教师端可编辑 + 前端现代化
+
+在此之前，AI 生成的内容一个字都改不了，只能整体重新生成或原样发布——真实备课场景里几乎总有需要微调的地方。这一轮加上了生成后的文本编辑层，并把代码框接上语法高亮、`/learn` 改成卡片网格、概念检查加上进度与动效。
+
+### 第五轮：全项目审计 → 打地基（P0）
+
+第一次从头到尾问"这套东西合起来是不是一个能用的产品"，结论是：**技术底座是真的，产品闭环是断的**——学生做的一切刷新即丢、教师发布后无法再修改、发布会按 id 静默覆盖学生正在看的内容、教师编辑的文字学生根本看不到。P0 打地基：文件系统存储换成 SQLite（带乐观锁与版本历史）、部署形态改成单进程容器 + 持久卷、补上全局导航、删掉约 5.6 万行零引用死代码（含 22k 行的 importer 包和 70 个未使用依赖）。
+
+### 第六轮：身份与学习记录（P1）
+
+让"一个真实班级用起来"成立：签名会话与双角色、花名册、概念检查与代码提交入库并回填、离线缓冲与重试、教师端学情面板。
+
+### 第七轮：对 P0/P1 的对抗性审计与修复
+
+对刚写的两轮做敌意审计，找到 2 个 critical、7 个 high。两个 critical 都是文档与实现不一致：按 README 部署要么完全不设防，要么签名密钥等于发给学生的班级码（学生可伪造教师会话）。同时修掉了"没有任何登出入口"（机房共用电脑上会把作业记到上一个人名下）、删除交过作业的学生会静默失败、分数会显示成「5 / 2」、并发首次访问会看到空课程列表等问题，并给这个此前零覆盖的安全边界补上了回归测试。
 
 ## 核心概念与数据模型
 
 ### `KnowledgePoint`（`lib/kp/types.ts`）
 
-一个知识点是一份 JSON 文件（`content/knowledge-points/<id>.json`），同时是教师端的发布物和学生端的数据源：
+一个知识点同时是教师端的发布物和学生端的数据源：
 
 ```ts
 interface KnowledgePoint {
@@ -64,65 +96,92 @@ interface KnowledgePoint {
 }
 ```
 
+> **已知的设计债**：`explanation` 和 `studentLecture` 是同一份内容的两套表示——生成时先出 `explanation`，再把它压平成 markdown 重新生成为幻灯片；渲染时有讲稿就只渲染讲稿。这意味着当讲稿存在时，教师在"编辑"页签改的 `explanation` **学生看不到**。修法（让幻灯片文字直接可编辑）已排进 P2，见 DELIVERY.md 的已知缺口。
+
 ### 讲解演示：`LectureDeck` / `Scene` / `Action`
 
 一套讲解演示（`LectureDeck`）是一串 `Scene`（幻灯片场景），复用 `@openmaic/dsl` 定义的 `Scene`/`Action` 类型。每个场景要么是 `type: 'slide'`（一张真正的 PPT 画布，`content.canvas` 是一组定位好的文字/形状元素），要么是 `type: 'interactive'`（一个 Ultra Interaction 组件，`content.html` 是 LLM 生成的一整份自包含网页）。每个场景自带一串 `actions`——`speech`（字幕文字）、`spotlight`/`laser`（高亮/激光笔）、`wb_*`（打开白板、画字/画图形）、`widget_*`（给互动组件发消息）。播放器（`components/lecture/LecturePlayer.tsx`）就是把这串动作按顺序执行、支持上一步/播放/下一步的一个状态机。
 
 ### Ultra Interaction 互动组件
 
-四种类型：`simulation`（可调参数的模拟）、`game`（小游戏）、`visualization3d`（三维可视化）、`procedural-skill`（分步骤操作练习）。每种类型对应一套专门的 LLM 提示词，生成一整份自包含 HTML 页面，跑在**沙箱 iframe** 里（`sandbox="allow-scripts allow-forms allow-popups"`，故意不给 `allow-same-origin`，防止生成的代码碰到应用自己的登录状态/数据）。这是这套系统里唯一"非确定性"的部分——同一个 prompt 每次生成的页面可能不同，这是团队已经知情并接受的权衡，和编程练习判题的"确定性优先"哲学正好相反。
+四种类型：`simulation`（可调参数的模拟）、`game`（小游戏）、`visualization3d`（三维可视化）、`procedural-skill`（分步骤操作练习）。每种类型对应一套专门的 LLM 提示词，生成一整份自包含 HTML 页面，跑在**沙箱 iframe** 里（`sandbox="allow-scripts allow-forms allow-popups"`，故意不给 `allow-same-origin`，防止生成的代码碰到应用自己的登录状态/数据）。这是这套系统里唯一"非确定性"的部分——同一个 prompt 每次生成的页面可能不同，这是已知情并接受的权衡，和编程练习判题的"确定性优先"哲学正好相反。
+
+### 学习记录（`lib/progress/*`）
+
+- `concept_attempts` / `concept_answers`：每一次概念检查作答，**拆到题级**——"第 3 题 70% 的人选了 B"是一句 SQL，这个数字从总分里恢复不出来。最高分与它自己那一次的总题数一起记，所以面板不会出现分子大于分母的情况。
+- `code_submissions`：每一次代码运行，不是只留最后一次。
+- `kp_progress`：写时物化的完成度，面板与 `/learn` 角标直接读它，不做跨表聚合。
 
 ## 技术架构
 
-- **前端**：Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS v4，shadcn 风格组件库，暖色调（米白+赤陶）视觉主题，参照 Claude.ai 的克制留白/单一强调色风格。
+- **前端**：Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS v4，shadcn 风格组件库，暖色调（米白+赤陶）视觉主题。
+- **存储**：SQLite（`better-sqlite3`，同步驱动），单文件 `data/magic.db`，手写顺序迁移（`lib/db/migrations.ts`，用 `PRAGMA user_version` 记录版本，每个迁移单独事务）。知识点带乐观锁与版本快照，可回滚；删除是软删除（归档）。`content/knowledge-points/*.json` 的角色变成了**启动种子 + 导出目标**：首次启动导入库里没有的 id，之后数据库是唯一真源，仓库里的 JSON 不会再覆盖它。
+- **部署**：单进程 Node 容器 + 一块持久卷，不是 serverless。这是架构选择而非打包细节——SQLite 需要可写磁盘，而一次内容生成要跑 2.5–5 分钟，超过 serverless 函数的执行上限。
+- **身份**：签名 Cookie（HMAC-SHA256，Web Crypto，Edge 与 Node 同一套代码），载荷带 `{sub, role}`。签名密钥**绝不由任何人输入的码派生**——要么外部提供 `SESSION_SECRET`，要么首次启动随机生成并存进数据库；曾经密钥等于班级码，任何学生都能签出教师会话。`middleware.ts` 按角色前缀放行，页面失败重定向到 `/enter`，API 失败返回 JSON 401/403。
 - **判题引擎**（`lib/code-judge/*` + `public/pyodide-worker.js`）：LLM 只负责出"题目数据"（起始代码/测试用例/参考解法），执行和判定完全是写死的确定性代码。执行环境是一个 Web Worker（不是 iframe）——超时/死循环时 `worker.terminate()` 是浏览器里唯一能可靠掐断执行又不用重新下载整个 WASM 运行时的办法。
 - **讲解演示生成管线**（`lib/lecture/generation/*`）：LLM 不直接生成完整的 `Scene`/`PPTElement`（字段太多、大部分是常量），而是生成一个简化过的中间结构，由确定性代码展开成真正的类型——和判题引擎"模型出数据、代码管执行"是同一个思路。学生演示、教师演示两次生成并行发起；遇到互动组件场景会再触发一次对应类型的生成调用。任何一步失败都会降级为空讲解演示（页面自动回退到纯文字），不会拖累整个知识点生成失败。
 - **LLM Provider 抽象**（`lib/ai/*`、`lib/server/*`）：支持多个 OpenAI 兼容服务商（DeepSeek/OpenAI/Anthropic/Google/Qwen/GLM/Kimi/Ollama 等），按调用场景路由模型，统一处理思维链预算、重试、用量记录。
-- **存储**：没有数据库。知识点是 `content/knowledge-points/*.json`，发布即写文件，天然可以 `git diff` 审阅。
 
 ## 目录结构导览
 
 ```
-app/learn/              学生端路由（列表 + 全屏模块切换详情页）
-app/teach/               教师端路由（生成 → 预览 → 发布）
-app/api/kp/               知识点生成/发布 API
-app/api/code-diagnose/     判题失败诊断 API
-app/dev/                  开发期回归验证用的隐藏路由（不接产品导航）
+app/enter/                进入页（双角色登录）
+app/learn/                学生端路由（卡片列表 + 全屏模块切换详情页）
+app/teach/                教师端路由（生成 → 预览/编辑 → 发布）
+app/teach/roster/         花名册导入与停用/恢复
+app/teach/class/          学情总表 + 单知识点学情
+app/api/auth/             登录 / 当前会话 / 登出
+app/api/kp/               知识点生成、发布
+app/api/progress/         学习记录写入与回填
+app/api/roster/           花名册增删改查
+app/api/class/            学情 CSV 导出
+app/api/code-diagnose/    判题失败诊断
+app/dev/                  开发期回归验证用的隐藏路由（生产环境 404）
 
-components/knowledge/     学生页面渲染（讲解兜底文字、图示、概念检查、模块切换器）
+components/knowledge/     学生页面渲染（讲解兜底文字、图示、概念检查、模块切换器、各类编辑器）
 components/lecture/       讲解演示播放器（PPT 画布 + 课堂动作 + 互动组件宿主）
-components/teach/          教师端预览（学生/教师演示切换）
-components/code-judge/     判题 UI（代码编辑器 + 运行结果）
+components/teach/         教师端预览（学生/教师演示切换、教师笔记编辑）
+components/code-judge/    判题 UI（语法高亮编辑器 + 运行结果 + 练习编辑面板）
 
-lib/kp/                   知识点数据模型（类型 + zod 校验 + 文件系统存储）
-lib/lecture/               讲解演示引擎（动作执行器、播放状态机、生成管线）
-lib/code-judge/            判题引擎（协议、输出归一化、运行时、诊断）
-lib/ai/、lib/server/       多 LLM Provider 抽象
-lib/prompts/                所有 LLM 提示词模板
+lib/auth/                 会话签发/验签、服务端会话读取、签名密钥解析
+lib/db/                   SQLite 连接单例 + 顺序迁移
+lib/kp/                   知识点数据模型（类型 + zod 校验 + 库存储/版本/归档/导出）
+lib/students/             花名册（解析、导入、停用/恢复）
+lib/progress/             学习记录（写入、回填、离线缓冲、班级统计）
+lib/lecture/              讲解演示引擎（动作执行器、播放状态机、生成管线）
+lib/code-judge/           判题引擎（协议、输出归一化、运行时、诊断）
+lib/ai/、lib/server/      多 LLM Provider 抽象
+lib/prompts/              所有 LLM 提示词模板
 
-packages/@openmaic/dsl/       幻灯片/动作/知识点类型契约（复用自 OpenMAIC）
-packages/@openmaic/renderer/  真 PPT 画布渲染（复用自 OpenMAIC，只用只读部分）
+packages/@openmaic/dsl/       幻灯片/动作类型契约（复用自 OpenMAIC）
+packages/@openmaic/renderer/  真 PPT 画布渲染（复用自 OpenMAIC，本 fork 只保留只读画布）
+packages/@openmaic/storage/   KV 持久化（只用到浏览器端 KVStore 部分）
 
-content/knowledge-points/  已发布的知识点内容（一个文件一个知识点）
-public/pyodide-worker.js   判题执行环境（Web Worker）
+content/knowledge-points/ 知识点种子内容（启动导入 + 导出目标）
+data/magic.db             运行时数据库（gitignored，容器里挂在持久卷上）
+public/pyodide-worker.js  判题执行环境（Web Worker）
+instrumentation.ts        启动钩子：把会话密钥注入进程环境，供 Edge middleware 使用
 ```
 
 ## 如何运行
 
 ```bash
 corepack enable pnpm
-pnpm install              # 会顺带构建 workspace 包（@openmaic/dsl 等）
+pnpm install              # 会顺带构建 3 个 workspace 包（@openmaic/dsl、storage、renderer）
 cp .env.example .env.local
 # 编辑 .env.local，填入至少一个 LLM Provider 的 key，例如：
 #   DEEPSEEK_API_KEY=sk-...
 #   DEFAULT_MODEL=deepseek:deepseek-v4-pro
+# 想启用身份区分再加：
+#   TEACHER_CODE=...
+#   CLASS_CODE=...
 pnpm dev
 ```
 
-打开 `http://localhost:3000`。`pnpm test` 跑单元测试，`pnpm test:e2e` 跑端到端测试（需要 `pnpm exec playwright install chromium`），`pnpm build` 出生产构建。
+打开 `http://localhost:3000`。`pnpm test` 跑单元测试，`pnpm test:e2e` 跑端到端测试（需要 `pnpm exec playwright install chromium`），`pnpm build` 出生产构建。容器部署见 [README-zh.md](./README-zh.md#部署)。
 
 ## 想深入了解更多，看这些文档
 
-- [README-zh.md](./README-zh.md) / [README.md](./README.md) — 更简短的项目介绍和快速开始。
-- [DELIVERY.md](./DELIVERY.md) — 逐项交付说明：哪些代码是直接复用 OpenMAIC 的、哪些是提炼重建的、哪些是全新写的，真实 LLM 验证过程中发现并修复的具体 bug，以及如实列出的已知缺口（判题只支持 Python、教师端没有逐字段编辑器、Ultra Interaction 的非确定性权衡等）。
-- `lib/prompts/README.md` — 提示词模板系统（snippet 组合、条件块、变量插值）的写法说明。
+- [README-zh.md](./README-zh.md) / [README.md](./README.md) — 更简短的项目介绍、快速开始、身份配置与容器部署。
+- [DELIVERY.md](./DELIVERY.md) — 逐项交付说明：哪些代码是直接复用 OpenMAIC 的、哪些是提炼重建的、哪些是全新写的，真实 LLM 验证与安全审计过程中发现并修复的具体问题，以及如实列出的已知缺口。
+- `lib/prompts/README.md` — 提示词模板系统的写法说明。

@@ -1,5 +1,11 @@
 # @openmaic/dsl
 
+> **Fork note (MAGIC).** `@openmaic/importer` was removed from this fork
+> (no consumer; see DELIVERY.md). References to it below are upstream
+> context and describe a package that is not present here. `@openmaic/dsl`
+> itself is unchanged and is the source of the `Scene` / `Action` / `Slide` /
+> `PPTElement` types the app uses.
+
 The **contract keystone** of the MAIC SDK family. `@openmaic/dsl` is *pure spec* — the
 slide object-model types, build-time JSON Schema artifacts, pure validators / type-guards,
 and version/migration helpers — with **zero runtime dependencies** (no React, no

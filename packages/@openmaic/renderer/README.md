@@ -4,6 +4,14 @@ React component for rendering PPTist-style `Slide` JSON. Extracted from [OpenMAI
 
 > **v1 = read-only canvas.** Editing (selection, drag/resize, ProseMirror inline editor) is planned for v2.
 
+> **Fork note (MAGIC).** This copy is trimmed to what MAGIC consumes: the
+> read-only canvas. The upstream `editing/` and `snapshot/` subtrees — and
+> their `./editing` / `./snapshot` package exports, plus the KaTeX
+> font-embedding build step that existed only for `slideToPng` — were
+> removed, along with the `html-to-image` and `html2canvas-pro` dependencies
+> they pulled in. Sections below that describe those APIs, and the
+> `@openmaic/importer` cross-reference, do not apply to this fork.
+
 ## Install
 
 ```bash
