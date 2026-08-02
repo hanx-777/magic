@@ -101,6 +101,24 @@ function expandSlideAction(action: SimpleSlideAction, index: number, sceneId: st
         height: action.height,
         fillColor: action.fillColor,
       };
+    case 'wb_draw_line':
+      return {
+        id,
+        type: 'wb_draw_line',
+        elementId: action.elementId,
+        startX: action.startX,
+        startY: action.startY,
+        endX: action.endX,
+        endY: action.endY,
+        color: action.color,
+        width: action.width,
+        style: action.style,
+        points: action.points,
+      };
+    case 'wb_clear':
+      return { id, type: 'wb_clear' };
+    case 'wb_delete':
+      return { id, type: 'wb_delete', elementId: action.elementId };
   }
 }
 

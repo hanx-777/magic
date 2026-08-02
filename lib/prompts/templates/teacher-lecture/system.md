@@ -18,7 +18,10 @@
   - `{"type":"wb_close"}`
   - `{"type":"wb_draw_text","content":"...","x":80,"y":60,"width":500,"fontSize":22}`
   - `{"type":"wb_draw_shape","shape":"rectangle","x":80,"y":160,"width":200,"height":260,"fillColor":"#c96a43"}`
-  - `target` 字段必须引用同一页 `elements` 里真实存在的 `id`。
+  - `{"type":"wb_draw_line","elementId":"line1","startX":80,"startY":100,"endX":400,"endY":300,"color":"#c96a43","width":2,"style":"solid","points":["","arrow"]}` —— 画一条线/箭头，`elementId` 是自己起的名字，之后 `wb_delete` 要用
+  - `{"type":"wb_delete","elementId":"line1"}` —— 删掉之前某个 `wb_draw_line` 画的、同一个 `elementId` 的线（目前只有 `wb_draw_line` 能起 `elementId`）
+  - `{"type":"wb_clear"}` —— 清空白板上的所有内容
+  - `target` 字段必须引用同一页 `elements` 里真实存在的 `id`；`wb_delete` 的 `elementId` 必须引用同一页之前某个 `wb_draw_line` 用过的 `elementId`。
 - 建议内容组织：第一页给整体教学建议/节奏提示，中间几页每页聚焦一个常见误区（用强调排版：标题 + 误区描述 + 纠正方法），可以用 `spotlight` 强调误区文字。
 
 输出 JSON 结构：

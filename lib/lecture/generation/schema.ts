@@ -67,6 +67,29 @@ const wbDrawShapeActionSchema = z.object({
   height: z.number().positive(),
   fillColor: z.string().optional(),
 });
+const wbDrawLineActionSchema = z.object({
+  type: z.literal('wb_draw_line'),
+  // Required (unlike @openmaic/dsl's own optional elementId) so a later
+  // wb_delete in the same action script always has something to reference —
+  // an addressable line is the only new element kind this pass adds that
+  // wb_delete can target.
+  elementId: z.string().min(1),
+  startX: z.number(),
+  startY: z.number(),
+  endX: z.number(),
+  endY: z.number(),
+  color: z.string().optional(),
+  width: z.number().positive().optional(),
+  style: z.enum(['solid', 'dashed']).optional(),
+  points: z
+    .tuple([z.enum(['', 'arrow']), z.enum(['', 'arrow'])])
+    .optional(),
+});
+const wbClearActionSchema = z.object({ type: z.literal('wb_clear') });
+const wbDeleteActionSchema = z.object({
+  type: z.literal('wb_delete'),
+  elementId: z.string().min(1),
+});
 const widgetHighlightActionSchema = z.object({
   type: z.literal('widget_highlight'),
   target: z.string().min(1),
@@ -88,7 +111,18 @@ const widgetRevealActionSchema = z.object({
   content: z.string().optional(),
 });
 
-/** The action vocabulary a 'slide' scene may use — a deliberately narrow subset of the full Action union (see @openmaic/dsl/action.ts). */
+/**
+ * The action vocabulary a 'slide' scene may use — a deliberately narrow
+ * subset of the full Action union (see @openmaic/dsl/action.ts). Widened
+ * from 7 to 10 kinds (P4): wb_draw_line/wb_clear/wb_delete are the same
+ * "draw/erase something on the whiteboard" family as the original
+ * wb_draw_text/wb_draw_shape, so they slot into the same schema and
+ * assemble.ts expansion pattern without a new category of risk. The
+ * remaining un-generated kinds (wb_draw_chart/latex/table/code, wb_edit_code)
+ * have materially more complex parameters and are left for a future pass;
+ * discussion/play_video are architecturally out of scope (multi-agent and
+ * real video assets respectively, neither of which this product has).
+ */
 export const slideActionSchema = z.discriminatedUnion('type', [
   speechActionSchema,
   spotlightActionSchema,
@@ -97,6 +131,9 @@ export const slideActionSchema = z.discriminatedUnion('type', [
   wbCloseActionSchema,
   wbDrawTextActionSchema,
   wbDrawShapeActionSchema,
+  wbDrawLineActionSchema,
+  wbClearActionSchema,
+  wbDeleteActionSchema,
 ]);
 export type SimpleSlideAction = z.infer<typeof slideActionSchema>;
 

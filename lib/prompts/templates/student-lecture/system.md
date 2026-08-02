@@ -16,7 +16,10 @@
   - `{"type":"wb_open"}` / `{"type":"wb_close"}` —— 打开/关闭白板
   - `{"type":"wb_draw_text","content":"...","x":80,"y":60,"width":500,"fontSize":22}` —— 在白板上写字（x/y/width 也是 0-1000/0-562 坐标系，白板打开后才能用）
   - `{"type":"wb_draw_shape","shape":"rectangle","x":80,"y":160,"width":200,"height":260,"fillColor":"#c96a43"}` —— 在白板上画图形
-  - `target` 字段必须引用同一页 `elements` 里真实存在的 `id`，不要编造不存在的 id。
+  - `{"type":"wb_draw_line","elementId":"line1","startX":80,"startY":100,"endX":400,"endY":300,"color":"#c96a43","width":2,"style":"solid","points":["","arrow"]}` —— 在白板上画一条线/箭头（连接两个位置、指示流向时用），`elementId` 是你自己起的名字，之后要 `wb_delete` 这条线就引用它；`points` 是两端的箭头样式，`["","arrow"]` 表示只有终点是箭头
+  - `{"type":"wb_delete","elementId":"line1"}` —— 删掉之前某个 `wb_draw_line` 画的、带同一个 `elementId` 的线（目前只有 `wb_draw_line` 能起 `elementId`，`wb_delete` 也只能引用它）
+  - `{"type":"wb_clear"}` —— 清空白板上的所有内容（比如讲完一个例子，白板画满了，清空后开始下一个例子）
+  - `target` 字段必须引用同一页 `elements` 里真实存在的 `id`，不要编造不存在的 id；`wb_delete` 的 `elementId` 必须引用同一页之前某个 `wb_draw_line` 动作用过的 `elementId`。
 - **最多一页**（不是每页都要）可以设成 Ultra Interaction 互动组件页而不是普通幻灯片页，仅当这个知识点确实有一个适合"动手试一试"的点（比如一个可调参数观察结果变化的模拟、一个小游戏、一个可旋转的三维结构、或一个分步骤的操作流程）。这一页的结构是：
   ```json
   {
