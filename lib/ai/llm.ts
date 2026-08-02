@@ -261,15 +261,41 @@ function injectProviderOptions<T extends GenerateTextParams | StreamTextParams>(
 }
 
 /**
+ * Appends validation feedback to a `prompt`-shaped call's prompt for the
+ * next retry attempt. A no-op (logged, not thrown) for a `messages`-shaped
+ * call — no current call site uses that shape with retries, and silently
+ * dropping the feedback there is safer than guessing where to splice it into
+ * a message array.
+ */
+function appendPromptFeedback<T extends GenerateTextParams>(params: T, feedback: string): T {
+  const p = params as Record<string, unknown>;
+  if (typeof p.prompt !== 'string') {
+    log.warn('Cannot append retry feedback to a messages-shaped call; retrying with the original prompt');
+    return params;
+  }
+  return { ...params, prompt: `${p.prompt}\n\n${feedback}` };
+}
+
+/**
  * Options for LLM call retry on validation failure.
  * This is separate from the AI SDK's built-in maxRetries (which handles network/5xx errors).
  */
 export interface LLMRetryOptions {
   /** Max retry attempts when validate() fails or the response is empty (default: 0 = no retry) */
   retries?: number;
-  /** Custom validation function. Return true to accept the result, false to retry.
-   *  Default: checks that response text is non-empty. */
-  validate?: (text: string) => boolean;
+  /**
+   * Custom validation function.
+   *  - Return `true` to accept the result.
+   *  - Return `false` to retry with the exact same prompt — only useful for
+   *    a transient-looking failure (e.g. an empty response), since nothing
+   *    about the request changes on the next attempt.
+   *  - Return a `string` to retry WITH that string appended to the prompt as
+   *    corrective feedback (e.g. a zod error message), so the model sees
+   *    what it got wrong instead of being asked to blindly try again. This
+   *    is what actually makes a retry worth an extra LLM call.
+   * Default: checks that response text is non-empty.
+   */
+  validate?: (text: string) => boolean | string;
 }
 
 const DEFAULT_VALIDATE = (text: string) => text.trim().length > 0;
@@ -334,12 +360,17 @@ export async function callLLM<T extends GenerateTextParams>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let lastResult: GenerateTextResult<any, any> | undefined;
   let lastError: unknown;
+  // Mutated on a string-returning validate() — appends the previous attempt's
+  // feedback to the prompt so the retry isn't just asking the model to guess
+  // again blind. Only `prompt` (a plain string) is amended; every current
+  // call site uses that field, never `messages`.
+  let currentParams: T = params;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       // Resolve effective thinking config: per-call > global env > undefined
       const effectiveThinking = thinking ?? getGlobalThinkingConfig();
-      const injectedParams = injectProviderOptions(params, effectiveThinking);
+      const injectedParams = injectProviderOptions(currentParams, effectiveThinking);
 
       // Wrap in thinkingContext so the custom fetch wrapper in providers.ts
       // can read the config and inject vendor-specific body params for
@@ -357,14 +388,18 @@ export async function callLLM<T extends GenerateTextParams>(
       // every earlier step would go unaccounted. `totalUsage` aggregates across
       // steps and equals `usage` for a single-step call. Mirrors streamLLM,
       // which already prefers the aggregate.
-      recordUsageSafe(result.totalUsage ?? result.usage, buildUsageMeta(params, source));
+      recordUsageSafe(result.totalUsage ?? result.usage, buildUsageMeta(currentParams, source));
 
       // Validate result (only when retries are configured)
-      if (validate && !validate(result.text)) {
+      const outcome = validate?.(result.text);
+      if (outcome === false || typeof outcome === 'string') {
         log.warn(
           `[${source}] Validation failed (attempt ${attempt}/${maxAttempts}), ${attempt < maxAttempts ? 'retrying...' : 'giving up'}`,
         );
         lastResult = result;
+        if (typeof outcome === 'string' && attempt < maxAttempts) {
+          currentParams = appendPromptFeedback(currentParams, outcome);
+        }
         continue;
       }
 

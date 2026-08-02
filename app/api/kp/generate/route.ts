@@ -6,6 +6,7 @@ import { llmApiError } from '@/lib/server/llm-error-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 import { callLLM } from '@/lib/ai/llm';
 import { extractJson } from '@/lib/ai/extract-json';
+import { zodRetryValidate } from '@/lib/ai/schema-retry';
 import { buildPrompt } from '@/lib/prompts';
 import { knowledgePointSchema, KP_ID_PATTERN } from '@/lib/kp/schema';
 import type { ExplanationBlock, TeacherNotes } from '@/lib/kp/types';
@@ -126,7 +127,23 @@ export async function POST(req: NextRequest) {
         maxOutputTokens: 16000,
       },
       'kp-author',
-      undefined,
+      {
+        retries: 1,
+        // Mirrors the schemaVersion/status/id forcing done below on the real
+        // parse — studentLecture/teacherLecture aren't part of kp-author's
+        // own output (they default to empty decks in the schema; a later
+        // pipeline stage fills them in) and a malformed id isn't worth a
+        // retry, since resolveId() already falls back to slugify(topic) or a
+        // timestamp for that downstream of this check.
+        validate: zodRetryValidate(knowledgePointSchema, {
+          patch: (parsed) => ({
+            ...(parsed as Record<string, unknown>),
+            schemaVersion: 1,
+            status: 'draft',
+            id: 'retry-placeholder',
+          }),
+        }),
+      },
       // Best-effort disable — honored by toggleable models; on
       // non-toggleable ones (Kimi K3) the provider still applies it as a
       // budget hint rather than a true off-switch, which is why the output

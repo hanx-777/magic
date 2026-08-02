@@ -151,7 +151,7 @@ async function handleNew(
     const { text } = await callLLM(
       { model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 3000 },
       'exercise-explain',
-      undefined,
+      { retries: 1, validate: explainRetryValidate(knownIds) },
       { mode: 'disabled', enabled: false },
     );
     payload = validateExplain(extractJson(text), knownIds);
@@ -241,7 +241,7 @@ async function runFollowOn(
   const { text } = await callLLM(
     { model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 6000 },
     'exercise-solution',
-    undefined,
+    { retries: 1, validate: solutionRetryValidate },
     { mode: 'disabled', enabled: false },
   );
 
@@ -302,6 +302,33 @@ class ParseError extends Error {
   constructor() {
     super('模型返回的内容无法解析');
     this.name = 'ParseError';
+  }
+}
+
+/**
+ * These two wrap the hand-rolled (non-zod) validators above into callLLM's
+ * validate() shape, so a parse failure gets one retry with feedback instead
+ * of failing the whole request on the first bad response. `extractJson`
+ * itself throwing (not just a schema mismatch) is caught the same way — both
+ * are "the model didn't return what was asked for".
+ */
+function explainRetryValidate(knownIds: Set<string>): (text: string) => true | string {
+  return (text: string) => {
+    try {
+      validateExplain(extractJson(text), knownIds);
+      return true;
+    } catch {
+      return '你上一次的输出没有通过校验：必须是严格 JSON 对象，且 restate 字段必须是非空字符串。请重新输出完整的严格 JSON，不要包含代码围栏或其他说明文字。';
+    }
+  };
+}
+
+function solutionRetryValidate(text: string): true | string {
+  try {
+    validateSolution(extractJson(text));
+    return true;
+  } catch {
+    return '你上一次的输出没有通过校验：必须是严格 JSON 对象，且 solution 字段必须是非空字符串。请重新输出完整的严格 JSON，不要包含代码围栏或其他说明文字。';
   }
 }
 

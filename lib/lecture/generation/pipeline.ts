@@ -2,6 +2,7 @@ import type { LanguageModel } from 'ai';
 import type { z } from 'zod';
 import { callLLM } from '@/lib/ai/llm';
 import { extractJson, stripCodeFence } from '@/lib/ai/extract-json';
+import { zodRetryValidate } from '@/lib/ai/schema-retry';
 import { buildPrompt, type PromptId } from '@/lib/prompts';
 import { createLogger } from '@/lib/logger';
 import type { LectureDeck } from '@/lib/kp/types';
@@ -17,6 +18,18 @@ const log = createLogger('LectureGeneration');
 
 const THINKING_DISABLED = { mode: 'disabled', enabled: false } as const;
 const LANGUAGE_DIRECTIVE = '请使用中文作为界面语言和所有可见文本，不要输出英文占位内容。';
+
+/**
+ * One retry (two attempts total) per call site. This is the fix for the
+ * known gap where a single zod validation failure failed the whole
+ * generation run — see zodRetryValidate, which feeds the specific error
+ * back into the retry's prompt instead of just asking the model to guess
+ * again. Bounded at 1: generation is already 3-5 real calls at 2.5-5 minutes
+ * total, and each site still degrades gracefully on final failure (empty
+ * deck, or one dropped widget scene) rather than blocking the rest of the
+ * knowledge point.
+ */
+const GENERATION_RETRIES = 1;
 
 export interface LectureGenerationInput {
   model: LanguageModel;
@@ -86,7 +99,7 @@ async function generateStudentLecture(input: LectureGenerationInput): Promise<Le
   const { text } = await callLLM(
     { model: input.model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 12000 },
     'student-lecture',
-    undefined,
+    { retries: GENERATION_RETRIES, validate: zodRetryValidate(studentLectureOutputSchema) },
     THINKING_DISABLED,
   );
   const parsed = parseWithLogging(studentLectureOutputSchema, text, 'student-lecture');
@@ -122,7 +135,7 @@ async function generateTeacherLecture(input: LectureGenerationInput): Promise<Le
   const { text } = await callLLM(
     { model: input.model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 10000 },
     'teacher-lecture',
-    undefined,
+    { retries: GENERATION_RETRIES, validate: zodRetryValidate(teacherLectureOutputSchema) },
     THINKING_DISABLED,
   );
   const parsed = parseWithLogging(teacherLectureOutputSchema, text, 'teacher-lecture');
@@ -137,7 +150,15 @@ async function generateWidgetHtml(model: LanguageModel, scene: SimpleInteractive
   const { text } = await callLLM(
     { model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 20000 },
     promptId,
-    undefined,
+    {
+      retries: GENERATION_RETRIES,
+      // Not a JSON schema — the "shape" being checked is just "did this
+      // actually come back as an HTML document", same as the throw below.
+      validate: (t) =>
+        /<html[\s>]/i.test(stripCodeFence(t))
+          ? true
+          : '你上一次的输出不是一个完整的 HTML 文档（缺少 <html> 标签）。请只输出以 <html> 开头、</html> 结尾的完整文档，不要包含代码围栏或其他说明文字。',
+    },
     THINKING_DISABLED,
   );
   const html = stripCodeFence(text);
