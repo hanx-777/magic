@@ -125,3 +125,28 @@ describe('generation tasks store', () => {
     expect(store.getGenerationTask(task.id)?.status).toBe('succeeded');
   });
 });
+
+describe('isGenerationTaskStale', () => {
+  it('is not stale immediately after being touched', async () => {
+    const store = await import('@/lib/generation/tasks-store');
+    expect(store.isGenerationTaskStale({ status: 'running', updatedAt: Date.now() })).toBe(false);
+    expect(store.isGenerationTaskStale({ status: 'pending', updatedAt: Date.now() })).toBe(false);
+  });
+
+  it('is stale once a pending/running task has not moved past the threshold', async () => {
+    const store = await import('@/lib/generation/tasks-store');
+    const longAgo = Date.now() - store.GENERATION_STALE_MS - 1000;
+    expect(store.isGenerationTaskStale({ status: 'running', updatedAt: longAgo })).toBe(true);
+    expect(store.isGenerationTaskStale({ status: 'pending', updatedAt: longAgo })).toBe(true);
+  });
+
+  it('a terminal task is never stale, no matter how old', async () => {
+    // A process restart orphans pending/running rows — a task that already
+    // reached a real conclusion isn't "stuck", it's just old.
+    const store = await import('@/lib/generation/tasks-store');
+    const longAgo = Date.now() - store.GENERATION_STALE_MS * 10;
+    expect(store.isGenerationTaskStale({ status: 'succeeded', updatedAt: longAgo })).toBe(false);
+    expect(store.isGenerationTaskStale({ status: 'failed', updatedAt: longAgo })).toBe(false);
+    expect(store.isGenerationTaskStale({ status: 'cancelled', updatedAt: longAgo })).toBe(false);
+  });
+});

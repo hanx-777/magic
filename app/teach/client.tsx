@@ -141,6 +141,23 @@ export function TeachWorkspace({
 
           setGenStage(data.stage);
 
+          if (data.stale) {
+            // The task is still pending/running by its own status, but
+            // hasn't moved in over GENERATION_STALE_MS — most likely a
+            // process restart orphaned it mid-generation. Polling forever
+            // would leave the teacher staring at "生成中…" indefinitely with
+            // no way out, so stop and formally close it out via the existing
+            // cancel endpoint (requestCancel) rather than just walking away
+            // and leaving the row stuck 'running' in the database too.
+            void fetch(`/api/kp/generate?taskId=${encodeURIComponent(taskId)}`, { method: 'DELETE' }).catch(
+              () => {},
+            );
+            setError('生成似乎已经中断（超过 10 分钟没有进展），已自动取消，可以重新生成。');
+            setPhase('input');
+            router.replace('/teach', { scroll: false });
+            return;
+          }
+
           if (data.status === 'succeeded') {
             setDraft(data.knowledgePoint);
             setVersion(undefined);

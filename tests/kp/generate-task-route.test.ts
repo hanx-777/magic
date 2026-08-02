@@ -72,6 +72,39 @@ describe('/api/kp/generate GET (poll)', () => {
     const res = await route.GET(new NextRequest('http://localhost/api/kp/generate?taskId=x'));
     expect(res.status).toBe(403);
   });
+
+  it('reports stale:false for a task actively updated within the threshold', async () => {
+    await mockTeacherSession();
+    const store = await import('@/lib/generation/tasks-store');
+    const task = store.createGenerationTask({ topic: 't' });
+    store.markRunning(task.id, 'kp-author');
+
+    const { NextRequest } = await import('next/server');
+    const route = await import('@/app/api/kp/generate/route');
+    const res = await route.GET(new NextRequest(`http://localhost/api/kp/generate?taskId=${task.id}`));
+    const data = await res.json();
+    expect(data.stale).toBe(false);
+  });
+
+  it('reports stale:true for a running task that has not moved past GENERATION_STALE_MS (audit regression)', async () => {
+    // Simulates a process restart mid-generation: the row is still
+    // 'running' by status, but nothing has touched it in a long time.
+    await mockTeacherSession();
+    const store = await import('@/lib/generation/tasks-store');
+    const task = store.createGenerationTask({ topic: 't' });
+    store.markRunning(task.id, 'kp-author');
+
+    const { getDb } = await import('@/lib/db');
+    const longAgo = Date.now() - store.GENERATION_STALE_MS - 1000;
+    getDb().prepare('UPDATE generation_tasks SET updated_at = ? WHERE id = ?').run(longAgo, task.id);
+
+    const { NextRequest } = await import('next/server');
+    const route = await import('@/app/api/kp/generate/route');
+    const res = await route.GET(new NextRequest(`http://localhost/api/kp/generate?taskId=${task.id}`));
+    const data = await res.json();
+    expect(data.status).toBe('running');
+    expect(data.stale).toBe(true);
+  });
 });
 
 describe('/api/kp/generate DELETE (cancel)', () => {

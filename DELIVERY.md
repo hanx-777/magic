@@ -94,6 +94,13 @@ Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看
 
 16. **新写入路径引入的存储型 XSS 隐患**：`SlideTextEditor` 让教师浏览器把任意 HTML 回写进 `studentLecture`/`teacherLecture`，而 `sanitizeSlideHtml` 此前只在 `assemble.ts` 生成内容时调用一次——一份手改草稿从不经过 `assemble.ts`。修复：`/api/kp/publish` 在校验通过后、写库之前，用新增的 `sanitizeLectureDeck`（`lib/lecture/sanitize.ts`）对 `studentLecture`/`teacherLecture` 的每个文字/形状元素重新过滤一遍，作为最后一道防线；`speech` 旁白刻意不过滤（`LecturePlayer` 用纯 JSX 文本渲染字幕，从不 `dangerouslySetInnerHTML`，过滤反而会把老师故意打的 `<` 弄坏）。
 
+### P2/P3 代码审计（第八轮）
+
+对刚做完的 P2/P3/P4 代码做只读审计（不含之前已审过的 P0/P1），找到 1 个真实 bug、1 个真实可用性缺口：
+
+17. **归档不参与版本号，乐观锁对它"隐身"**：`archiveKnowledgePoint`/`restoreKnowledgePoint` 只改 `status`，不递增 `version`；`updateKnowledgePoint` 的乐观锁只比对 `version`，不检查 `status`。一个开着旧编辑标签页的教师，可以在另一位教师归档某知识点之后，凭一份"归档前"的 `expectedVersion` 把它悄悄改回 `published`——学生端会重新看到一个已被下架的知识点，双方都不会收到任何错误提示。修复：`archiveKnowledgePoint`/`restoreKnowledgePoint` 现在和其它真实变更一样递增 `version`，让归档天然参与乐观锁；`updateKnowledgePoint` 额外加了一条不依赖版本号巧合的防御——`status==='archived'` 时直接拒绝，无论 `expectedVersion` 是否匹配。已用两个浏览器 context 复现过时序，确认修复后教师 A 的发布请求收到 `VersionConflictError`（`expected version 1, found 2`），而不是把已归档内容复活。
+18. **生成任务卡死无法恢复**：`generation_tasks` 没有类似点播队列 `GENERATING_STALE_MS`/`isStaleGenerating` 的过期检测——进程重启会让某个任务永久停在 `running`，客户端轮询没有超时会无限等待，`/teach/points` 也不展示任务行，教师完全看不到、无从恢复。修复：新增 `GENERATION_STALE_MS`（10 分钟）+ `isGenerationTaskStale`，`GET` 轮询响应带上 `stale` 字段；客户端检测到 `stale:true` 时停止轮询，调用已有的 `DELETE`（`requestCancel`）把这一行正式标记为 `cancelled`，提示教师可以重新生成。已用真实浏览器验证：手动插入一条"卡在 running 超过阈值"的任务行，客户端在下一次轮询（2 秒内）就检测到、退回输入界面，且数据库里那一行确实变成了 `cancelled`，不再是无人问津的 `running`。
+
 ## 已知缺口
 
 1. **判题只支持 Python**：`CodeConfig.language` 已收窄为字面量 `'python'`。
@@ -138,6 +145,8 @@ Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看
 | 离线提交缓冲 | ✅ 已验证（断网提交显示「未同步」，恢复后 30 秒内自动同步，且不产生重复行） |
 | 会话不可伪造 | ✅ 已验证（用班级码手工签的 teacher token 被 `/teach` 与 `/api/kp/publish` 拒绝；README 配置真的会拦人；重启后密钥仍有效） |
 | 角色隔离 | ✅ 已验证（学生会话访问四个运维接口全部 403；`verify-model` 传内网地址被 SSRF 守卫拦下） |
+| 归档参与乐观锁 | ✅ 已验证（两个浏览器 context 复现"编辑器开着、另一人归档、旧标签页发布"的时序，确认收到 409 而非复活） |
+| 生成任务卡死检测 | ✅ 已验证（手动插入卡死任务行，轮询在下一次 tick 内检测并自动清理为 `cancelled`） |
 
 ## 提交历史
 

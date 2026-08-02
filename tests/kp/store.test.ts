@@ -192,6 +192,55 @@ describe('knowledge-point store', () => {
     expect(await store.getKnowledgePoint('epsilon-point')).not.toBeNull();
   });
 
+  it('archive and restore bump version, so a stale expectedVersion cannot republish over an archive (audit regression)', async () => {
+    // Without archive/restore bumping version, a teacher with an editor tab
+    // open from before someone else archived the point could republish
+    // right over the archive using a stale-but-numerically-matching
+    // expectedVersion — the optimistic lock would see no conflict at all,
+    // silently un-archiving a point back to published in front of students.
+    const store = await import('@/lib/kp/store');
+    await store.createKnowledgePoint(makeKp('zeta-archive', { title: '第一版' }), 'published');
+    const afterCreate = await store.getKnowledgePointMeta('zeta-archive');
+    expect(afterCreate?.version).toBe(1);
+
+    await store.archiveKnowledgePoint('zeta-archive');
+    const afterArchive = await store.getKnowledgePointMeta('zeta-archive');
+    expect(afterArchive).toMatchObject({ status: 'archived', version: 2 });
+
+    // Teacher A's stale tab still thinks the version is 1 (what it was
+    // before teacher B archived it) and tries to publish an edit over it.
+    await expect(
+      store.updateKnowledgePoint(makeKp('zeta-archive', { title: '被复活' }), 1, {
+        status: 'published',
+      }),
+    ).rejects.toThrow(store.VersionConflictError);
+    // The archive must not have been silently undone.
+    expect((await store.getKnowledgePointMeta('zeta-archive'))?.status).toBe('archived');
+
+    await store.restoreKnowledgePoint('zeta-archive');
+    expect(await store.getKnowledgePointMeta('zeta-archive')).toMatchObject({
+      status: 'draft',
+      version: 3,
+    });
+  });
+
+  it('updateKnowledgePoint rejects an archived point even if expectedVersion happens to match (defense in depth)', async () => {
+    // This is the second, independent layer: even in a hypothetical where
+    // some future code path passed a numerically-correct expectedVersion
+    // for an already-archived row, the status check must still refuse it —
+    // 'archived' should only ever be undone by restoreKnowledgePoint.
+    const store = await import('@/lib/kp/store');
+    await store.createKnowledgePoint(makeKp('eta-archive'), 'published');
+    await store.archiveKnowledgePoint('eta-archive');
+    const meta = await store.getKnowledgePointMeta('eta-archive');
+
+    await expect(
+      store.updateKnowledgePoint(makeKp('eta-archive', { title: '不该成功' }), meta!.version, {
+        status: 'published',
+      }),
+    ).rejects.toThrow(store.VersionConflictError);
+  });
+
   it('refuses to restore a point that was never archived (M5 regression)', async () => {
     const store = await import('@/lib/kp/store');
     await store.createKnowledgePoint(makeKp('theta-point'), 'published');

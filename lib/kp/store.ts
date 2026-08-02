@@ -354,6 +354,16 @@ export async function updateKnowledgePoint(
     if (current.version !== expectedVersion) {
       throw new VersionConflictError(kp.id, expectedVersion, current.version);
     }
+    // Defense in depth, independent of whether the version numbers happen to
+    // line up: archiveKnowledgePoint now bumps version on every real archive,
+    // so a stale expectedVersion from before an archive already fails the
+    // check above. This catches it even if some future code path made an
+    // archived point's editor reachable again without a version bump —
+    // 'archived' must only ever be undone by restoreKnowledgePoint, never by
+    // a plain update sneaking a status back to 'published'.
+    if (current.status === 'archived') {
+      throw new VersionConflictError(kp.id, expectedVersion, current.version);
+    }
 
     // Snapshot the version being replaced, not the incoming one — the
     // history is "what it used to be", so rollback has something to go to.
@@ -386,13 +396,22 @@ export async function updateKnowledgePoint(
   return requireRecord(kp.id);
 }
 
-/** Soft delete: hides the point from students and from getKnowledgePoint,
- * while keeping the row (and any student submissions referencing it). */
+/**
+ * Soft delete: hides the point from students and from getKnowledgePoint,
+ * while keeping the row (and any student submissions referencing it).
+ *
+ * Bumps `version` like every other real mutation (updateKnowledgePoint,
+ * publishKnowledgePoint) — without this, a teacher with a stale
+ * expectedVersion from before the archive could republish right over it via
+ * updateKnowledgePoint, since the optimistic lock would see a version that
+ * still matched. The lock only protects a mutation if every mutation
+ * participates in it.
+ */
 export async function archiveKnowledgePoint(id: string): Promise<void> {
   await ensureSeeded();
   const result = getDb()
     .prepare(
-      `UPDATE knowledge_points SET status = 'archived', updated_at = ?
+      `UPDATE knowledge_points SET status = 'archived', version = version + 1, updated_at = ?
         WHERE id = ? AND status != 'archived'`,
     )
     .run(Date.now(), id);
@@ -404,13 +423,14 @@ export async function archiveKnowledgePoint(id: string): Promise<void> {
  *
  * Scoped to archived rows on purpose. Without the status guard this silently
  * demoted a *published* point to draft, which removes it from /learn for the
- * whole class with no error raised anywhere.
+ * whole class with no error raised anywhere. Bumps `version` for the same
+ * reason archiveKnowledgePoint does.
  */
 export async function restoreKnowledgePoint(id: string): Promise<void> {
   await ensureSeeded();
   const result = getDb()
     .prepare(
-      `UPDATE knowledge_points SET status = 'draft', updated_at = ?
+      `UPDATE knowledge_points SET status = 'draft', version = version + 1, updated_at = ?
         WHERE id = ? AND status = 'archived'`,
     )
     .run(Date.now(), id);

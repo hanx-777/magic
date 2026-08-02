@@ -149,3 +149,23 @@ export function isCancelled(id: string): boolean {
     | undefined;
   return row?.status === 'cancelled';
 }
+
+/**
+ * Same audit finding as lib/topics/types.ts's GENERATING_STALE_MS: a process
+ * restart (deploy, crash) while a task is pending/running leaves the row
+ * stuck that way forever — there's no background job to notice. Unlike the
+ * point-request queue, this has no shared list page a teacher would ever
+ * open to spot it; the poller that's actually watching (app/teach/client.tsx)
+ * is the only thing that can catch it, so it's exposed here for that poller
+ * to check on every tick rather than as a page a teacher has to remember to
+ * visit. A single generation runs 2.5-5 minutes in practice; 10 minutes
+ * leaves real margin before calling it stuck.
+ */
+export const GENERATION_STALE_MS = 10 * 60 * 1000;
+
+export function isGenerationTaskStale(task: Pick<GenerationTask, 'status' | 'updatedAt'>): boolean {
+  return (
+    (task.status === 'pending' || task.status === 'running') &&
+    Date.now() - task.updatedAt > GENERATION_STALE_MS
+  );
+}

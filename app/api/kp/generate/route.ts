@@ -5,7 +5,12 @@ import { requireRole } from '@/lib/auth/server';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 import { runGenerationTask } from '@/lib/generation/run-task';
 import { abortTask } from '@/lib/generation/task-abort';
-import { createGenerationTask, getGenerationTask, requestCancel } from '@/lib/generation/tasks-store';
+import {
+  createGenerationTask,
+  getGenerationTask,
+  isGenerationTaskStale,
+  requestCancel,
+} from '@/lib/generation/tasks-store';
 
 const log = createLogger('KpGenerate');
 
@@ -85,6 +90,10 @@ export async function GET(req: NextRequest) {
     idRenamed: task.result?.idRenamed ?? false,
     baseId: task.result?.baseId ?? null,
     error: task.error,
+    // A process restart mid-generation leaves a row stuck pending/running
+    // forever with no background job to notice — the poller checks this on
+    // every tick instead (see isGenerationTaskStale's doc comment).
+    stale: isGenerationTaskStale(task),
   });
 }
 
