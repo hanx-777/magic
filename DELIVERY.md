@@ -90,11 +90,15 @@ Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看
 
 这一轮还确认 `lib/auth/**`、`middleware.ts`、`/api/auth/*`、`lib/students/*` **零测试覆盖**——一个全新的安全边界在没有任何回归测试的情况下上线了。补齐后，上述 8、9 两条的回归测试对着当时已部署的代码是必然失败的。
 
+### P2（内容闭环）
+
+16. **新写入路径引入的存储型 XSS 隐患**：`SlideTextEditor` 让教师浏览器把任意 HTML 回写进 `studentLecture`/`teacherLecture`，而 `sanitizeSlideHtml` 此前只在 `assemble.ts` 生成内容时调用一次——一份手改草稿从不经过 `assemble.ts`。修复：`/api/kp/publish` 在校验通过后、写库之前，用新增的 `sanitizeLectureDeck`（`lib/lecture/sanitize.ts`）对 `studentLecture`/`teacherLecture` 的每个文字/形状元素重新过滤一遍，作为最后一道防线；`speech` 旁白刻意不过滤（`LecturePlayer` 用纯 JSX 文本渲染字幕，从不 `dangerouslySetInnerHTML`，过滤反而会把老师故意打的 `<` 弄坏）。
+
 ## 已知缺口
 
 1. **判题只支持 Python**：`CodeConfig.language` 已收窄为字面量 `'python'`。
-2. **幻灯片文字仍不可编辑，且这带来一个正在生效的问题**：教师端现在可以编辑讲解文字稿、概念检查、编程练习、教师笔记（见「新写」），但**幻灯片本身的文字改不了**。而 `explanation` 与 `studentLecture` 是同一份内容的两套表示——有讲稿时学生看到的是讲稿，所以教师在「编辑」页签改的 `explanation` **学生看不到**。修法（把幻灯片文字槽做成侧栏表单，并让两者在编辑器里互斥）已排进 P2，是当前最高优先级的产品缺口。OpenMAIC 原版 `components/edit/` 那一整套 Pro 编辑模式仍未恢复，也不打算恢复。
-3. **已发布的知识点还不能在界面上重新打开编辑**：store 层已经具备 `updateKnowledgePoint`（乐观锁）、版本快照与回滚、归档/恢复，但 `/teach` 仍只有「生成 → 预览/编辑 → 发布」这一条线，没有知识点清单页，也没有生成前的 id 查重。P2 的主体工作。
+2. ~~幻灯片文字仍不可编辑~~ —— **P2 已修**：`KnowledgePointPage`「讲解」模块的编辑标签页现在按 `studentLecture.scenes.length` 二选一——有讲解演示时渲染 `SlideTextEditor`（编辑真实的幻灯片文字元素 + 形状文字 + 旁白，见 `components/knowledge/SlideTextEditor.tsx`），没有时才回退到 `ExplanationBlocksEditor`，两者严格互斥，与渲染路径判据同一条件。已在浏览器里验证：编辑幻灯片文字 → 保存并发布 → 刷新学生页面确实看到改动。OpenMAIC 原版 `components/edit/` 那一整套 Pro 编辑模式仍未恢复，也不打算恢复。
+3. ~~已发布的知识点还不能在界面上重新打开编辑，也没有生成前的 id 查重~~ —— **P2 已修**：新增 `/teach/points`（`listKnowledgePointRecords` 已就绪，只是没有页面消费），列出全部草稿/已发布/已归档知识点；点「编辑」跳到 `/teach?editId=<id>`，服务端用 `getKnowledgePointRecord` 解析出文档与 `version`；`/api/kp/publish` 按请求体是否带 `expectedVersion` 分流到 `createKnowledgePoint`（首次发布，id 冲突是真 409）或 `updateKnowledgePoint`（重新编辑，乐观锁，版本冲突 409），彻底取代了原来那个不检查版本的静默 upsert。`/api/kp/generate` 现在也会在返回草稿前用 `knowledgePointExists` 查重并自动加数字后缀（`stack-queue` → `stack-queue-2`），教师端会看到一行提示；防的是同一个话题被重新生成两次、或两个话题翻译成同一个 slug 时，旧的静默 upsert 会不声不响覆盖掉一个无关的已发布知识点。同时补了 `/api/kp/archive`（归档/恢复，复用早已存在但从未接线的 store 函数）。
 4. **生成仍是一次 2.5–5 分钟的阻塞请求**：`kp-author` → 并行 `student-lecture`/`teacher-lecture` → 视情况再加一次互动组件生成，实测 3–5 次真实 LLM 调用。`/teach` 只有一个「生成中…」状态，没有分阶段进度、不能取消、刷新即断；`callLLM` 的重试参数六个调用点全传 `undefined`，所以 zod 校验一失败就整轮作废。任务化排在 P3。
 5. **幻灯片生成的元素类型只覆盖 text/shape 两种**：`@openmaic/renderer`/`ActionEngine` 本身支持 image/line/chart/table/latex/video/code 等全部 PPTElement 类型（白板动作也支持这些），但生成提示词目前只教模型用 text/shape——这是为了控制生成复杂度和校验面做的 v1 范围收窄，不是渲染能力的缺口。同理，19 种课堂动作里生成端只产出 7 种。
 6. **Ultra Interaction 组件的生成是非确定性的**：这是用户在恢复方案确认阶段已经明确知情接受的权衡——同一个 prompt 每次生成的 HTML 可能不同，和判题引擎「模型只出数据、执行走定死代码」的确定性哲学正好相反。已验证过组件能生成、能渲染、能响应动作，但没有做过「多次生成同一个知识点、比较组件质量稳定性」这类专项验证。
@@ -171,6 +175,6 @@ e313b3c fix: security and correctness defects found auditing P0/P1
 
 审计阶段确定的分期计划（按「先让产品自洽，再让产品变大」排序）：
 
-- **P2 · 内容闭环**：`/teach` 知识点清单、重新编辑已发布内容（乐观锁 + 版本回滚已在 store 层就绪）、生成前 id 查重、**幻灯片文字直接可编辑**（修掉已知缺口 2 那个「编辑了但学生看不到」的硬伤）。
+- ~~P2 · 内容闭环~~ **已完成**（`/teach/points` 知识点清单、`/teach?editId=` 重新编辑已发布内容、`/api/kp/generate` 生成前 id 查重、**幻灯片文字直接可编辑**且与讲解文本编辑器互斥）。见「已知缺口」2/3 与「P2」验证小节。
 - **P3 · 生成任务化**：后台任务 + 阶段性落库 + 轮询进度 + 取消；`callLLM` 接上重试并把校验错误回灌进 prompt。
 - **P4 · 质量补齐**（非试用准入项）：`DiagramView` 补连线、扩展生成端的 action 覆盖面、让 SettingsDialog 真正生效或明示失效、`/learn` `/teach` 文案抽 i18n。

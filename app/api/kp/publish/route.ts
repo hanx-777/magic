@@ -5,20 +5,34 @@ import { requireRole } from '@/lib/auth/server';
 import { knowledgePointSchema } from '@/lib/kp/schema';
 import {
   KnowledgePointExistsError,
+  KnowledgePointNotFoundError,
   VersionConflictError,
-  publishKnowledgePoint,
+  createKnowledgePoint,
+  updateKnowledgePoint,
 } from '@/lib/kp/store';
+import { sanitizeLectureDeck } from '@/lib/lecture/sanitize';
 
 const log = createLogger('KpPublish');
 
 /**
- * Publishing writes content/knowledge-points/<id>.json with status forced
- * to 'published' — the same file app/learn/[kpId]/page.tsx reads. The
+ * Publishing writes the knowledge_points row with status forced to
+ * 'published' — the same row app/learn/[kpId]/page.tsx reads. The
  * client-submitted knowledge point is re-validated here regardless of
  * whether /api/kp/generate already validated it: this route must not trust
- * a teacher's browser to have not been tampered with, and it may in the
- * future be called with a hand-edited draft that never went through
- * generate at all.
+ * a teacher's browser to have not been tampered with, and (since P2) it is
+ * routinely called with a hand-edited draft — slide text edits and re-edits
+ * of already-published content — that never went through generate at all.
+ *
+ * `expectedVersion` in the body picks the branch:
+ *  - absent  → createKnowledgePoint (first publish of a fresh draft). A
+ *    colliding id is a real 409, not a silent overwrite — /api/kp/generate's
+ *    id-collision check keeps this from firing in the common case, but a
+ *    second teacher racing to the same id is still possible and must not be
+ *    swallowed.
+ *  - present → updateKnowledgePoint(expectedVersion) (re-edit from
+ *    /teach/points or a slide-text edit of already-published content). A
+ *    stale version is a 409 so two teachers editing the same point don't
+ *    silently clobber each other.
  */
 export async function POST(req: NextRequest) {
   // Second line of defence behind the middleware's prefix gate. These two
@@ -30,7 +44,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const result = knowledgePointSchema.safeParse(body);
+    const { expectedVersion, ...rest } = body as { expectedVersion?: unknown };
+    const result = knowledgePointSchema.safeParse(rest);
     if (!result.success) {
       return apiError(
         'INVALID_REQUEST',
@@ -40,15 +55,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await publishKnowledgePoint(result.data);
-    return apiSuccess({ id: result.data.id });
+    // Defense-in-depth for the new teacher-edit write path (SlideTextEditor):
+    // assemble.ts sanitizes what IT generates, but a hand-edited draft never
+    // goes through assemble.ts, so this is the last point before the content
+    // is persisted and later rendered via dangerouslySetInnerHTML.
+    const sanitized = {
+      ...result.data,
+      studentLecture: sanitizeLectureDeck(result.data.studentLecture),
+      teacherLecture: sanitizeLectureDeck(result.data.teacherLecture),
+    };
+
+    if (typeof expectedVersion === 'number') {
+      const record = await updateKnowledgePoint(sanitized, expectedVersion, { status: 'published' });
+      return apiSuccess({ id: record.id, version: record.version });
+    }
+
+    const record = await createKnowledgePoint(sanitized, 'published');
+    return apiSuccess({ id: record.id, version: record.version });
   } catch (error) {
     // A concurrent edit is an expected, recoverable outcome the store raises
     // a dedicated error for — it must not reach the teacher as a 500 telling
-    // them the server broke. The store's own docs said callers map these to
-    // 409; until now no caller did.
+    // them the server broke.
     if (error instanceof VersionConflictError || error instanceof KnowledgePointExistsError) {
       return apiError('INVALID_REQUEST', 409, error.message);
+    }
+    if (error instanceof KnowledgePointNotFoundError) {
+      return apiError('INVALID_REQUEST', 404, error.message);
     }
     log.error('Knowledge point publish failed:', error);
     return apiError('INTERNAL_ERROR', 500, error instanceof Error ? error.message : String(error));

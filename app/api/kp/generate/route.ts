@@ -9,6 +9,7 @@ import { extractJson } from '@/lib/ai/extract-json';
 import { buildPrompt } from '@/lib/prompts';
 import { knowledgePointSchema, KP_ID_PATTERN } from '@/lib/kp/schema';
 import type { ExplanationBlock, TeacherNotes } from '@/lib/kp/types';
+import { knowledgePointExists } from '@/lib/kp/store';
 import { generateLectureDecks } from '@/lib/lecture/generation/pipeline';
 
 const log = createLogger('KpGenerate');
@@ -56,6 +57,26 @@ function resolveId(topic: string, modelProposedId: unknown): string {
   const fromTopic = slugify(topic);
   if (KP_ID_PATTERN.test(fromTopic)) return fromTopic;
   return `kp-${Date.now()}`;
+}
+
+/**
+ * The model or slugify(topic) can each legitimately produce the same id
+ * twice — the teacher regenerating the same topic, or two different topics
+ * translating to the same slug. /api/kp/publish now does a real INSERT for
+ * new content (see createKnowledgePoint), so an unresolved collision would
+ * surface as a 409 the teacher can't fix mid-edit; disambiguating here,
+ * before a single LLM token is spent on the rest of the pipeline, is cheaper
+ * and gives the teacher a chance to notice and rename before publishing.
+ */
+async function resolveFreeId(baseId: string): Promise<{ id: string; renamed: boolean }> {
+  if (!(await knowledgePointExists(baseId))) return { id: baseId, renamed: false };
+  for (let n = 2; n <= 20; n++) {
+    const candidate = `${baseId}-${n}`;
+    if (KP_ID_PATTERN.test(candidate) && !(await knowledgePointExists(candidate))) {
+      return { id: candidate, renamed: true };
+    }
+  }
+  return { id: `${baseId}-${Date.now()}`, renamed: true };
 }
 
 export async function POST(req: NextRequest) {
@@ -127,11 +148,13 @@ export async function POST(req: NextRequest) {
     // resolveId) and only falls back to a mechanical slugify/timestamp when
     // that's missing or invalid.
     const parsedObj = parsed as Record<string, unknown>;
+    const baseId = resolveId(topic, parsedObj.id);
+    const { id, renamed } = await resolveFreeId(baseId);
     const candidate = {
       ...parsedObj,
       schemaVersion: 1,
       status: 'draft',
-      id: resolveId(topic, parsedObj.id),
+      id,
     };
 
     const result = knowledgePointSchema.safeParse(candidate);
@@ -169,10 +192,10 @@ export async function POST(req: NextRequest) {
       // own schema inside generateLectureDecks) — ship the knowledge point
       // without decks rather than failing generation outright.
       log.error('Assembled lecture decks failed schema validation, shipping without them', withLecture.error.message);
-      return apiSuccess({ knowledgePoint: result.data });
+      return apiSuccess({ knowledgePoint: result.data, idRenamed: renamed, baseId });
     }
 
-    return apiSuccess({ knowledgePoint: withLecture.data });
+    return apiSuccess({ knowledgePoint: withLecture.data, idRenamed: renamed, baseId });
   } catch (error) {
     log.error('Knowledge point generation failed:', error);
     return llmApiError(error);

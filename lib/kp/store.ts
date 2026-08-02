@@ -228,6 +228,21 @@ export async function getKnowledgePoint(id: string): Promise<KnowledgePoint | nu
   return record ? { ...record.kp, status: row.status as KnowledgePoint['status'] } : null;
 }
 
+/**
+ * Same addressability as getKnowledgePoint, but with `version` — the P2
+ * re-edit flow (/teach?editId=) needs the version to send back as
+ * `expectedVersion` on the eventual updateKnowledgePoint call, which the
+ * plain KnowledgePoint document does not carry.
+ */
+export async function getKnowledgePointRecord(id: string): Promise<KnowledgePointRecord | null> {
+  if (!KP_ID_PATTERN.test(id)) return null;
+  await ensureSeeded();
+  const row = getDb()
+    .prepare(`SELECT * FROM knowledge_points WHERE id = ? AND status != 'archived'`)
+    .get(id) as Row | undefined;
+  return row ? rowToRecord(row) : null;
+}
+
 /** Published only — for the student-facing list and detail pages. */
 export async function getPublishedKnowledgePoint(id: string): Promise<KnowledgePoint | null> {
   const kp = await getKnowledgePoint(id);
@@ -428,11 +443,11 @@ export async function getKnowledgePointVersion(
 }
 
 /**
- * Upsert used by the current publish route. Kept so the existing
- * /api/kp/publish contract keeps working; P2 splits that route into
- * create / update(expectedVersion) / archive and this goes away. New code
- * should call createKnowledgePoint or updateKnowledgePoint directly so the
- * overwrite is explicit.
+ * Version-less upsert. As of P2, /api/kp/publish no longer calls this — it
+ * calls createKnowledgePoint (first publish) or updateKnowledgePoint with an
+ * expectedVersion (re-edit) so an overwrite is always explicit and
+ * conflict-checked. Kept as a lower-level primitive for tests/scripts that
+ * want "just make this id have this content" without a version dance.
  */
 export async function publishKnowledgePoint(kp: KnowledgePoint): Promise<void> {
   await ensureSeeded();

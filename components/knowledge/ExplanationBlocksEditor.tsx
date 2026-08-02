@@ -29,10 +29,10 @@ export interface ExplanationBlocksEditorProps {
  * Edits the text scaffold behind a knowledge point's lecture deck. Only
  * existing blocks' text/title/tone are editable — adding, removing, or
  * reordering blocks is out of scope for this pass (regenerate already
- * covers "I want a different structure entirely"). Editing here never
- * touches the already-generated studentLecture/teacherLecture slides
- * (lecture-deck editing is explicitly out of scope), which is why the
- * caption below calls that out explicitly.
+ * covers "I want a different structure entirely"). KnowledgePointPage only
+ * mounts this editor when `studentLecture.scenes` is empty — once a deck
+ * exists it renders instead of this fallback, so editing here always reaches
+ * what the student actually sees (see SlideTextEditor for the deck case).
  */
 export function ExplanationBlocksEditor({ blocks, onChange }: ExplanationBlocksEditorProps) {
   function updateBlock(index: number, patch: Partial<ExplanationBlock>) {
@@ -43,8 +43,7 @@ export function ExplanationBlocksEditor({ blocks, onChange }: ExplanationBlocksE
   return (
     <div className="flex flex-col gap-4">
       <p className="text-xs text-muted-foreground">
-        此处编辑的是讲解文本（无讲解演示时的展示内容，也是讲解演示生成的素材来源）。编辑不会同步到已生成的讲解演示（PPT
-        幻灯片）——幻灯片编辑本次不在范围内。
+        此处编辑的是讲解文本——这个知识点还没有讲解演示（PPT 幻灯片），学生看到的就是这段文字。
       </p>
       {blocks.map((block, i) => (
         <Card key={block.id}>

@@ -32,6 +32,16 @@ export interface TeachWorkspaceProps {
   initialTopic?: string;
   /** Set when this session came from the point-request queue; resolves it on publish. */
   requestId?: string;
+  /**
+   * Resolved server-side from `?editId=` (see app/teach/points) — re-opens an
+   * existing draft/published point for editing instead of generating a new
+   * one. Paired with `initialVersion` so the eventual publish call can send
+   * `expectedVersion` and go through updateKnowledgePoint's optimistic lock
+   * rather than createKnowledgePoint, which would 409 on the id it already
+   * owns.
+   */
+  initialDraft?: KnowledgePoint;
+  initialVersion?: number;
   pendingRequestCount?: number;
   recentQuestionCount?: number;
 }
@@ -39,14 +49,20 @@ export interface TeachWorkspaceProps {
 export function TeachWorkspace({
   initialTopic,
   requestId,
+  initialDraft,
+  initialVersion,
   pendingRequestCount = 0,
   recentQuestionCount = 0,
 }: TeachWorkspaceProps) {
-  const [phase, setPhase] = useState<Phase>('input');
-  const [topic, setTopic] = useState(initialTopic ?? '两个栈实现队列');
+  const [phase, setPhase] = useState<Phase>(initialDraft ? 'preview' : 'input');
+  const [topic, setTopic] = useState(initialTopic ?? initialDraft?.title ?? '两个栈实现队列');
   const [module, setModule] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<KnowledgePoint | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [draft, setDraft] = useState<KnowledgePoint | null>(initialDraft ?? null);
+  // undefined = this draft has never been published (createKnowledgePoint);
+  // a number = re-editing that exact version (updateKnowledgePoint's lock).
+  const [version, setVersion] = useState<number | undefined>(initialVersion);
 
   // Lets any nested editor mutate `draft` with a plain-looking recipe
   // (`kp.explanation[i].markdown = text`) instead of hand-written spreads
@@ -64,6 +80,7 @@ export function TeachWorkspace({
   const handleGenerate = async () => {
     setPhase('generating');
     setError(null);
+    setNote(null);
     try {
       const res = await fetch('/api/kp/generate', {
         method: 'POST',
@@ -77,6 +94,14 @@ export function TeachWorkspace({
         return;
       }
       setDraft(data.knowledgePoint);
+      // A freshly generated draft is never versioned yet — even when this
+      // workspace started as a re-edit session (initialVersion set), hitting
+      // 重新生成 replaces the draft with brand-new content that publish must
+      // create, not update against the old point's version.
+      setVersion(undefined);
+      if (data.idRenamed) {
+        setNote(`「${data.baseId}」这个 id 已被占用，已自动改为「${data.knowledgePoint.id}」。`);
+      }
       setPhase('preview');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -92,7 +117,7 @@ export function TeachWorkspace({
       const res = await fetch('/api/kp/publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft),
+        body: JSON.stringify(version === undefined ? draft : { ...draft, expectedVersion: version }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -100,6 +125,7 @@ export function TeachWorkspace({
         setPhase('preview');
         return;
       }
+      setVersion(data.version);
       setPhase('published');
 
       // Second call rather than threading requestId through /api/kp/publish:
@@ -130,6 +156,9 @@ export function TeachWorkspace({
       <>
         <SiteHeader>
           <div className="flex items-center gap-3 text-sm">
+            <Link href="/teach/points" className="text-muted-foreground hover:text-foreground">
+              知识点
+            </Link>
             <Link href="/teach/class" className="text-muted-foreground hover:text-foreground">
               学情
             </Link>
@@ -219,6 +248,8 @@ export function TeachWorkspace({
       draft={draft}
       onDraftChange={updateDraft}
       error={error}
+      note={note}
+      isReedit={version !== undefined}
       validationError={
         validation?.success === false ? (validation.error.issues[0]?.message ?? '内容有误，无法发布') : null
       }

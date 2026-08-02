@@ -2,6 +2,7 @@
 
 import { ExplanationBlocks } from './ExplanationBlocks';
 import { ExplanationBlocksEditor } from './ExplanationBlocksEditor';
+import { SlideTextEditor } from './SlideTextEditor';
 import { ConceptCheckEditor } from './ConceptCheckEditor';
 import { ModuleTabs } from './ModuleTabs';
 import { DiagramView } from './DiagramView';
@@ -80,10 +81,24 @@ export function KnowledgePointPage({
               }
               editor={
                 <div className="mx-auto w-full max-w-3xl">
-                  <ExplanationBlocksEditor
-                    blocks={kp.explanation}
-                    onChange={(next) => onDraftChange!((draft) => void (draft.explanation = next))}
-                  />
+                  {kp.studentLecture.scenes.length > 0 ? (
+                    // A non-empty deck always wins over `explanation` for
+                    // students (see renderLectureContent above) — editing
+                    // `explanation` here would silently do nothing, so the
+                    // two editors are mutually exclusive on the same
+                    // condition the render path already uses.
+                    <SlideTextEditor
+                      scenes={kp.studentLecture.scenes}
+                      onChange={(next) =>
+                        onDraftChange!((draft) => void (draft.studentLecture.scenes = next))
+                      }
+                    />
+                  ) : (
+                    <ExplanationBlocksEditor
+                      blocks={kp.explanation}
+                      onChange={(next) => onDraftChange!((draft) => void (draft.explanation = next))}
+                    />
+                  )}
                 </div>
               }
             />

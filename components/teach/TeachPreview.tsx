@@ -17,6 +17,10 @@ export interface TeachPreviewProps {
   draft: KnowledgePoint;
   onDraftChange: (recipe: (kp: KnowledgePoint) => void) => void;
   error?: string | null;
+  /** Non-blocking info, e.g. the id-collision auto-rename from /api/kp/generate. */
+  note?: string | null;
+  /** True when publish will call updateKnowledgePoint (a re-edit), not createKnowledgePoint. */
+  isReedit?: boolean;
   /** Non-null when `draft` currently fails schema validation — blocks publish. */
   validationError?: string | null;
   onRegenerate: () => void;
@@ -36,6 +40,8 @@ export function TeachPreview({
   draft,
   onDraftChange,
   error,
+  note,
+  isReedit = false,
   validationError,
   onRegenerate,
   onPublish,
@@ -49,6 +55,11 @@ export function TeachPreview({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <SiteBrand />
+            {isReedit && (
+              <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                重新编辑
+              </span>
+            )}
             <p className="truncate text-sm text-muted-foreground">
               {previewMode === 'student'
                 ? `学生演示 — 学生打开 /learn/${draft.id} 会看到这个页面`
@@ -60,11 +71,14 @@ export function TeachPreview({
             {!error && validationError && (
               <span className="text-xs text-amber-600">{validationError}</span>
             )}
+            {!error && !validationError && note && (
+              <span className="text-xs text-muted-foreground">{note}</span>
+            )}
             <Button variant="outline" size="sm" onClick={onRegenerate}>
               重新生成
             </Button>
             <Button size="sm" onClick={onPublish} disabled={publishing || !!validationError}>
-              {publishing ? '发布中…' : '确认发布'}
+              {publishing ? '发布中…' : isReedit ? '保存并发布' : '确认发布'}
             </Button>
             <span className="mx-1 h-4 w-px bg-border" aria-hidden />
             <GlobalControls compact />
