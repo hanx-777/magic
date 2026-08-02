@@ -1507,6 +1507,7 @@
     "noVisionWarning": "目前模型不支援視覺能力，圖片仍可放入投影片，但模型無法理解圖片內容來優化選擇和排版",
     "serverConfigured": "服務端",
     "serverConfiguredNotice": "此供應商由服務端託管，無法在此修改。如需使用自己的憑證，請新增一個供應商。",
+    "notWiredNotice": "這裡選擇的模型/憑證目前不會影響實際生成——生成一律使用服務端設定的模型。「測試連線」只驗證這組憑證本身是否有效。",
     "ttsProviderEnabledLabel": "啟用此提供方",
     "ttsProviderEnabledHint": "關閉後，此提供方將不會出現在語音選擇器中，也不會被自動指派。",
     "ttsProviderUnavailableHint": "請先設定此提供方再啟用。",

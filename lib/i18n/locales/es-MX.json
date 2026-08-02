@@ -1596,6 +1596,7 @@
     "noVisionWarning": "El modelo actual no admite visión. Las imágenes aún pueden colocarse en las diapositivas, pero el modelo no puede entender su contenido para optimizar la selección y el diseño",
     "serverConfigured": "Servidor",
     "serverConfiguredNotice": "Este proveedor lo administra el servidor y no puede editarse aquí. Para usar tus propias credenciales, agrega un proveedor aparte.",
+    "notWiredNotice": "El modelo/credenciales que elijas aquí no afectan la generación actual — la generación siempre usa el modelo configurado en el servidor. \"Probar conexión\" solo verifica si estas credenciales son válidas.",
     "ttsProviderEnabledLabel": "Habilitar este proveedor",
     "ttsProviderEnabledHint": "Al desactivarlo, este proveedor se oculta del selector de voces y nunca se asigna automáticamente.",
     "ttsProviderUnavailableHint": "Configura este proveedor antes de habilitarlo.",

@@ -210,6 +210,17 @@ export function ProviderConfigPanel({
 
   return (
     <div className="space-y-6 max-w-3xl">
+      {/* Nothing in this panel is currently sent by any client request — every
+          generation route resolves its model purely from server env/YAML
+          (see lib/server/resolve-model.ts), so a teacher configuring a
+          provider here and getting a green checkmark from 测试连接 would
+          otherwise reasonably but wrongly conclude generation now uses it
+          (DELIVERY.md known gap 10). Shown for every provider, not just
+          server-configured ones — the gap applies equally to a custom one. */}
+      <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 p-3 text-sm text-amber-700 dark:text-amber-300">
+        {t('settings.notWiredNotice')}
+      </div>
+
       {/* Server-configured notice */}
       {isServerConfigured && (
         <div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/30 p-3 text-sm text-blue-700 dark:text-blue-300">
