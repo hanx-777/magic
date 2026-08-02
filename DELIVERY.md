@@ -104,7 +104,7 @@ Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看
 6. **Ultra Interaction 组件的生成是非确定性的**：这是用户在恢复方案确认阶段已经明确知情接受的权衡——同一个 prompt 每次生成的 HTML 可能不同，和判题引擎「模型只出数据、执行走定死代码」的确定性哲学正好相反。已验证过组件能生成、能渲染、能响应动作，但没有做过「多次生成同一个知识点、比较组件质量稳定性」这类专项验证。
 7. **教师端演示的具体教学建议措辞**（该强调哪几个易错点、节奏怎么安排）完全依赖模型当次生成的判断，没有额外的规则约束，质量随生成内容浮动。
 8. ~~三个未被消费的 workspace 包仍在 `postinstall` 里构建~~ —— **P0 已删除**：`@openmaic/importer`（22,133 行）、`pptxgenjs`、`mathml2omml`，连同 vendor 同步脚本、构建阻断 assert 与 `transpilePackages` 配置。构建脚本的注释曾声称应用会在运行时从 `/vendor/maic-importer/index.js` 加载解析器，实测全仓无此引用——那段说明本身就是过期的。
-9. **i18n 语言文件仍保留 9 个 locale**，其中 1404/1513 个 key 无引用（tts/pdf/image/video/agent/pbl/edit 等已删除功能的遗留）。按「只删完全无引用的」这条边界，i18n 系统本身是活的（11 个 importer），故保留；但 `/learn`、`/teach` 的文案是硬编码中文，语言切换实际只影响设置弹窗。
+9. **i18n 语言文件仍保留 9 个 locale**，其中 1404/1513 个 key 无引用（tts/pdf/image/video/agent/pbl/edit 等已删除功能的遗留）。按「只删完全无引用的」这条边界，i18n 系统本身是活的（11 个 importer），故保留；但 `/learn`、`/teach` 的文案是硬编码中文，语言切换实际只影响设置弹窗（P4 新增的 `settings.notWiredNotice` 一条已补齐九种 locale，属于「设置弹窗」范围内，不是这条缺口）。**P4 评估后决定不做**：`/learn`/`/teach` 及其十几个子组件（`KnowledgePointPage`、`ExplanationBlocks`、`ConceptCheck`、`PyodideRunner`、`AskModule`、`SlideTextEditor`、`TeachPreview`、`/teach/points`、`/teach/requests`……）硬编码的中文文案有几百处，逐条抽取工作量本身接近独立一个阶段，且抽出来的 9 种 locale 翻译质量无法逐个人工核对；产品定位是中文课堂工具，没有多语言使用的实际需求信号。只做一半（部分文件抽了、大部分没抽）比不做更差——语言切换会变成"导航是别的语言、正文还是中文"的半吊子状态，不比现状更好。留作纯记录，不排期。
 10. ~~SettingsDialog 与 provider 注册表（约 4000 行）当前不生效：没有任何客户端发送 `x-model`/`x-api-key` 等请求头，模型永远来自服务端环境变量。教师在设置里换模型、点「测试连接」甚至会成功，然后生成时用的还是服务端配置——这是会主动误导人的假功能~~ —— **P4 已修（选择「明示失效」这一支）**：`ProviderConfigPanel` 顶部现在有一条常驻提示（`settings.notWiredNotice`，九种 locale 都已补齐），明确写清楚这里选的模型/凭据不影响实际生成、「测试连接」只验证凭据本身有效。接上请求头（服务端 `resolveModelFromRequest` 已经支持）仍然是更好的长期方案，但要改遍 `/teach`、`/learn/ask`、`/api/code-diagnose` 等每一处发起生成请求的客户端代码，风险和范围都远大于「先说清楚现状」；本轮选后者是权衡，不是遗漏。
 11. **判题结果是学生端自报的**：`code_solved` 取自客户端提交的 `verdict`，服务端不重判。与「学号不是防作弊机制」的定位一致，但意味着学情面板的「练习通过」列是自报值，不是服务端认定的。
 12. **`listKpClassSummaries` 不按 `class_id` 过滤**，而同页的花名册计数按单班统计——只有一个班时无影响，出现第二个班时分母会不对。已记录，未修（产品目前只有一个班的概念）。
@@ -177,4 +177,4 @@ e313b3c fix: security and correctness defects found auditing P0/P1
 
 - ~~P2 · 内容闭环~~ **已完成**（`/teach/points` 知识点清单、`/teach?editId=` 重新编辑已发布内容、`/api/kp/generate` 生成前 id 查重、**幻灯片文字直接可编辑**且与讲解文本编辑器互斥）。见「已知缺口」2/3 与「P2」验证小节。
 - ~~P3 · 生成任务化~~ **已完成**（后台任务 + 阶段性落库 + 轮询进度 + 取消；`callLLM` 接上重试并把校验错误回灌进 prompt）。见「已知缺口」4。
-- **P4 · 质量补齐**（非试用准入项）：`DiagramView` 补连线、扩展生成端的 action 覆盖面、让 SettingsDialog 真正生效或明示失效、`/learn` `/teach` 文案抽 i18n。
+- **P4 · 质量补齐**（非试用准入项）：3/4 完成。~~`DiagramView` 补连线~~✅、~~扩展生成端的 action 覆盖面~~✅（7→10 种）、~~让 SettingsDialog 真正生效或明示失效~~✅（选了「明示失效」）。`/learn`/`/teach` 文案抽 i18n **评估后决定不做**——见「已知缺口」9。
