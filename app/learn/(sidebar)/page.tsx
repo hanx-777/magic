@@ -1,8 +1,7 @@
 import Link from 'next/link';
-import { BookOpen, CheckCircle2, MessageCircleQuestion } from 'lucide-react';
+import { BookOpen, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { SiteHeader } from '@/components/site-header';
 import { TopicRequestBox } from '@/components/topics/TopicRequestBox';
 import { listPublishedKnowledgePoints } from '@/lib/kp/store';
@@ -95,11 +94,6 @@ export default async function LearnIndexPage() {
       <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6 sm:p-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold">知识点</h1>
-          <Link href="/learn/ask">
-            <Button variant="outline" size="sm">
-              <MessageCircleQuestion className="h-4 w-4" /> 习题讲解
-            </Button>
-          </Link>
         </div>
 
         {points.length === 0 ? (
@@ -115,9 +109,6 @@ export default async function LearnIndexPage() {
               </p>
             </div>
             <TopicRequestBox />
-            <Link href="/learn/ask" className="text-sm text-primary hover:underline">
-              有一道题想弄明白？去习题讲解 →
-            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
