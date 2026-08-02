@@ -60,6 +60,17 @@ Flow: teacher enters with `TEACHER_CODE` → imports a roster at `/teach/roster`
 
 **A student number is not an anti-cheating mechanism.** It is not a secret and one student can enter another's. It is enough to separate and attribute the work of a cooperating class, which is what a small trial needs — don't treat these records as proof of authorship for grading without corroboration.
 
+## Bring-your-own problems, and topic requests
+
+Students are no longer limited to what the teacher pre-published:
+
+- **Exercise walkthrough** (`/learn/ask`): a student pastes a problem they're stuck on. The first tier restates the problem and gives the approach, the steps and self-checks — **without the final answer**. A separate, recorded click reveals the full worked solution. The two tiers are enforced server-side, not by hiding half a payload in the UI. Every question is saved; students can revisit them and the teacher can read them.
+- **Topic requests** (on `/learn`): a student submits "I want to learn X". Differently-written forms of the same topic collapse onto one row with a vote count (one vote per student). The teacher works the queue at `/teach/requests` sorted by demand; 生成并发布 prefills the existing generate flow, and publishing resolves the request so the student sees a link to it.
+
+Both work with **zero published knowledge points** — which is exactly the state a class is in on day one.
+
+Two things worth stating plainly: an AI walkthrough of a problem the student brought in **cannot be verified by the judge** the way the built-in exercise can, so it shows a confidence level and a standing disclaimer; and revealing the full solution is **recorded** — `/teach/class/questions` shows an explanation-only vs solution-revealed split. That is deliberately visibility rather than a block, since a block just moves the behaviour to a chatbot the teacher cannot see. `EXPLAIN_ALLOW_SOLUTION=false` turns the second tier off entirely.
+
 ## Learning records
 
 Every concept-check submission and every code run is stored in `data/magic.db`, so a refresh, a different device, or a closed browser loses nothing — reopening a knowledge point restores the previous answers and code. A failed submission is buffered locally behind an "unsynced" badge and retried automatically once the network returns.

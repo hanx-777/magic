@@ -31,6 +31,16 @@ export default async function ClassOverviewPage() {
             </p>
           </div>
           <div className="flex gap-2">
+            <Link href="/teach/class/questions">
+              <Button variant="outline" size="sm">
+                学生提问
+              </Button>
+            </Link>
+            <Link href="/teach/requests">
+              <Button variant="outline" size="sm">
+                点播队列
+              </Button>
+            </Link>
             <Link href="/teach/roster">
               <Button variant="outline" size="sm">
                 <Users className="h-4 w-4" /> 花名册

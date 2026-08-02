@@ -99,7 +99,15 @@ function parseThinking(key: string, raw: unknown): ThinkingConfig | undefined {
  * Stages that can be independently routed to a model. Each value is a valid
  * `MODEL_ROUTES` key; the base entries also mirror a `callLLM` source label.
  */
-export const LLM_STAGES = ['code-diagnose', 'kp-author'] as const;
+// Registering a stage here is what makes it independently model-routable via
+// MODEL_ROUTES — the only cost lever that exists without building quotas: the
+// student-facing explain stage can be pointed at a cheap model by config alone.
+export const LLM_STAGES = [
+  'code-diagnose',
+  'kp-author',
+  'exercise-explain',
+  'exercise-solution',
+] as const;
 
 export type LlmStage = (typeof LLM_STAGES)[number];
 

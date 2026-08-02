@@ -32,4 +32,6 @@ export const PROMPT_IDS = {
   GAME_CONTENT: 'game-content',
   VISUALIZATION3D_CONTENT: 'visualization3d-content',
   PROCEDURAL_SKILL_CONTENT: 'procedural-skill-content',
+  EXERCISE_EXPLAIN: 'exercise-explain',
+  EXERCISE_SOLUTION: 'exercise-solution',
 } as const satisfies Record<string, PromptId>;

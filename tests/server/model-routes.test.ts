@@ -121,7 +121,16 @@ describe('model-routes', () => {
   });
 
   it('exposes the routable stage registry', async () => {
+    // Every stage listed here can be pointed at a different model purely by
+    // MODEL_ROUTES config. That matters most for the two student-facing
+    // explain stages: with no per-user quota in the product, per-stage model
+    // routing is the only cost lever an operator has.
     const { LLM_STAGES } = await import('@/lib/server/model-routes');
-    expect(LLM_STAGES).toEqual(['code-diagnose', 'kp-author']);
+    expect(LLM_STAGES).toEqual([
+      'code-diagnose',
+      'kp-author',
+      'exercise-explain',
+      'exercise-solution',
+    ]);
   });
 });

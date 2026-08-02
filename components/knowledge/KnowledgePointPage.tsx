@@ -9,6 +9,7 @@ import { ConceptCheck } from './ConceptCheck';
 import { ModuleSwitcher, type ModuleDef } from './ModuleSwitcher';
 import { PyodideRunner } from '@/components/code-judge/PyodideRunner';
 import { ExerciseEditPanel } from '@/components/code-judge/ExerciseEditPanel';
+import { AskModule } from './AskModule';
 import { LecturePlayer } from '@/components/lecture/LecturePlayer';
 import { useKpProgress } from '@/lib/progress/use-kp-progress';
 import { reportProgress } from '@/lib/progress/client';
@@ -174,6 +175,17 @@ export function KnowledgePointPage({
         </div>
       ),
     },
+    // Gated on trackProgress: that flag already means "a real student on the
+    // real route", so the teacher's TeachPreview never gets a student ask box.
+    ...(trackProgress
+      ? [
+          {
+            id: 'ask',
+            label: '习题讲解',
+            content: () => <AskModule kpId={kp.id} />,
+          } satisfies ModuleDef,
+        ]
+      : []),
   ];
 
   return (

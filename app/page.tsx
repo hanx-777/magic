@@ -34,7 +34,7 @@ export default function Home() {
           icon={<GraduationCap className="h-5 w-5" />}
           title="学生端"
           subtitle="知识点学习"
-          description="讲解演示 · 概念检查 · 编程练习"
+          description="讲解演示 · 概念检查 · 编程练习 · 习题讲解"
           primary
         />
         <EntryCard

@@ -148,6 +148,82 @@ export const MIGRATIONS: Migration[] = [
         WHERE client_id IS NOT NULL;
     `,
   },
+  {
+    version: 4,
+    name: 'explain_requests_and_topic_requests',
+    up: `
+      -- 习题讲解：学生自带题目的一次提问。行在调用模型之前就写入，所以
+      -- 模型失败也留下「有学生问过这个」的记录 —— 这条记录本身就是教师端
+      -- 最有价值的信号，与模型答没答出来无关。
+      CREATE TABLE explain_requests (
+        id             TEXT PRIMARY KEY,
+        student_id     TEXT NOT NULL REFERENCES students(id),
+        -- 提问发起时学生所在的知识点页。刻意不加外键：它记录的是「站在哪一页」
+        -- 这个事实，归档一个知识点不应该阻断历史提问的写入或读取。
+        kp_id          TEXT,
+        question       TEXT NOT NULL CHECK (length(question) BETWEEN 1 AND 4000),
+        my_attempt     TEXT CHECK (my_attempt IS NULL OR length(my_attempt) <= 2000),
+        subject        TEXT CHECK (subject IS NULL OR length(subject) <= 40),
+        status         TEXT NOT NULL CHECK (status IN ('pending','answered','failed')),
+        -- JSON 数组。教师端用 json_each 聚合成「班级困惑热词」，这个数据量下
+        -- 单独建索引表没有收益。
+        topics         TEXT,
+        -- JSON 数组，服务端已按当前已发布知识点校验过，未知 id 被丢弃。
+        related_kp_ids TEXT,
+        off_topic      INTEGER NOT NULL DEFAULT 0,
+        client_id      TEXT,
+        created_at     INTEGER NOT NULL,
+        updated_at     INTEGER NOT NULL
+      );
+      CREATE INDEX idx_er_student ON explain_requests(student_id, created_at DESC);
+      CREATE INDEX idx_er_created ON explain_requests(created_at DESC);
+      CREATE UNIQUE INDEX idx_er_client ON explain_requests(client_id)
+        WHERE client_id IS NOT NULL;
+
+      -- 一次提问下的每一轮模型输出。分表而不是在主表上开三列，是为了以后
+      -- 要做多轮追问时不必改表结构；轮数上限在路由里强制。
+      CREATE TABLE explain_turns (
+        id          TEXT PRIMARY KEY,
+        request_id  TEXT NOT NULL REFERENCES explain_requests(id),
+        turn_no     INTEGER NOT NULL,
+        kind        TEXT NOT NULL CHECK (kind IN ('explain','solution','followup')),
+        ask         TEXT CHECK (ask IS NULL OR length(ask) <= 300),
+        payload     TEXT NOT NULL,
+        model       TEXT,
+        created_at  INTEGER NOT NULL,
+        UNIQUE (request_id, turn_no)
+      );
+      CREATE INDEX idx_et_request ON explain_turns(request_id, turn_no);
+
+      -- 知识点点播：一个「话题」一行，不是「一次提交」一行。topic_key 是
+      -- 归一化去重键，让「二叉树 遍历」和「二叉树遍历」落到同一行 —— 教师
+      -- 看到的应该是需求，不是噪音。
+      CREATE TABLE topic_requests (
+        id            TEXT PRIMARY KEY,
+        topic_key     TEXT NOT NULL UNIQUE,
+        topic         TEXT NOT NULL CHECK (length(topic) BETWEEN 2 AND 60),
+        status        TEXT NOT NULL
+                      CHECK (status IN ('open','planned','generating','published','declined','merged')),
+        kp_id         TEXT,
+        merged_into   TEXT REFERENCES topic_requests(id),
+        decline_note  TEXT CHECK (decline_note IS NULL OR length(decline_note) <= 200),
+        created_at    INTEGER NOT NULL,
+        updated_at    INTEGER NOT NULL
+      );
+      CREATE INDEX idx_tr_status ON topic_requests(status, updated_at DESC);
+
+      -- 复合主键 = 「一人一票」是表级事实，连点两下也无法把需求刷高。
+      -- 票数不物化：合并时票行被改指到目标行，COUNT(*) 因此始终准确。
+      CREATE TABLE topic_request_votes (
+        request_id   TEXT NOT NULL REFERENCES topic_requests(id),
+        student_id   TEXT NOT NULL REFERENCES students(id),
+        note         TEXT CHECK (note IS NULL OR length(note) <= 200),
+        created_at   INTEGER NOT NULL,
+        PRIMARY KEY (request_id, student_id)
+      );
+      CREATE INDEX idx_trv_student ON topic_request_votes(student_id);
+    `,
+  },
 ];
 
 /**
