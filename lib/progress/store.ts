@@ -77,23 +77,28 @@ export function recordConceptAttempt(
   studentId: string,
   kpId: string,
   answers: ConceptAnswerInput[],
+  clientId?: string,
 ): ConceptAttemptRecord {
   const db = getDb();
   const id = randomUUID();
   const now = Date.now();
   const correctCount = answers.filter((a) => a.isCorrect).length;
   const total = answers.length;
+  let attemptNo = 1;
+
+  const existing = clientId ? findByClientId('concept_attempts', clientId) : null;
+  if (existing) return { ...existing, answers } as ConceptAttemptRecord;
 
   db.transaction(() => {
     const prior = db
       .prepare('SELECT COUNT(*) AS n FROM concept_attempts WHERE student_id = ? AND kp_id = ?')
       .get(studentId, kpId) as { n: number };
-    const attemptNo = prior.n + 1;
+    attemptNo = prior.n + 1;
 
     db.prepare(
-      `INSERT INTO concept_attempts (id, student_id, kp_id, attempt_no, correct_count, total, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, studentId, kpId, attemptNo, correctCount, total, now);
+      `INSERT INTO concept_attempts (id, student_id, kp_id, attempt_no, correct_count, total, created_at, client_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, studentId, kpId, attemptNo, correctCount, total, now, clientId ?? null);
 
     const insertAnswer = db.prepare(
       `INSERT INTO concept_answers (attempt_id, question_id, selected, is_correct)
@@ -104,16 +109,46 @@ export function recordConceptAttempt(
     }
 
     touchProgress(studentId, kpId);
+    // `concept_total` is only refreshed when this attempt actually raised
+    // `concept_best`, so the numerator and denominator always come from the
+    // same attempt. Overwriting it unconditionally meant a later, shorter
+    // attempt left the dashboard and CSV reading "5 / 2".
     db.prepare(
       `UPDATE kp_progress
-          SET concept_best = MAX(COALESCE(concept_best, -1), ?),
-              concept_total = ?,
+          SET concept_total = CASE WHEN ? >= COALESCE(concept_best, -1) THEN ? ELSE concept_total END,
+              concept_best  = MAX(COALESCE(concept_best, -1), ?),
               last_active_at = ?
         WHERE student_id = ? AND kp_id = ?`,
-    ).run(correctCount, total, now, studentId, kpId);
+    ).run(correctCount, total, correctCount, now, studentId, kpId);
   })();
 
-  return { id, attemptNo: 0, correctCount, total, createdAt: now, answers };
+  return { id, attemptNo, correctCount, total, createdAt: now, answers };
+}
+
+/**
+ * Returns an already-recorded row for this clientId, if any.
+ *
+ * The client generates a clientId per record and keeps it queued until the
+ * server acknowledges. When a response is lost in transit the retry arrives
+ * as a second, identical write — without this, that inserted a duplicate row
+ * and incremented `submission_count`, so the "attempts" number a teacher
+ * reads was inflated by every flaky network moment.
+ */
+function findByClientId(
+  table: 'concept_attempts' | 'code_submissions',
+  clientId: string,
+): { id: string; attemptNo: number; correctCount: number; total: number; createdAt: number } | null {
+  const row = getDb()
+    .prepare(`SELECT * FROM ${table} WHERE client_id = ?`)
+    .get(clientId) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    attemptNo: (row.attempt_no as number) ?? 0,
+    correctCount: (row.correct_count as number) ?? 0,
+    total: (row.total as number) ?? 0,
+    createdAt: row.created_at as number,
+  };
 }
 
 /** Records one judged run. Every run is kept, not just the last. */
@@ -127,17 +162,22 @@ export function recordCodeSubmission(
     totalCases: number;
     totalMs?: number;
     report?: unknown;
+    clientId?: string;
   },
 ): { id: string } {
   const db = getDb();
   const id = randomUUID();
   const now = Date.now();
 
+  // Idempotent on retry — see findByClientId.
+  const existing = input.clientId ? findByClientId('code_submissions', input.clientId) : null;
+  if (existing) return { id: existing.id };
+
   db.transaction(() => {
     db.prepare(
       `INSERT INTO code_submissions
-         (id, student_id, kp_id, code, verdict, passed_cases, total_cases, total_ms, report, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, student_id, kp_id, code, verdict, passed_cases, total_cases, total_ms, report, created_at, client_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       studentId,
@@ -149,6 +189,7 @@ export function recordCodeSubmission(
       input.totalMs ?? null,
       input.report ? JSON.stringify(input.report) : null,
       now,
+      input.clientId ?? null,
     );
 
     touchProgress(studentId, kpId);

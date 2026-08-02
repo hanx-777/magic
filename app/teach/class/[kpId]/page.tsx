@@ -24,7 +24,7 @@ export default async function ClassKpPage({ params }: { params: Promise<{ kpId: 
   const kp = await getKnowledgePoint(kpId);
   if (!kp) notFound();
 
-  const rows = listStudentRowsForKp(kpId);
+  const rows = await listStudentRowsForKp(kpId);
   const breakdown = questionBreakdownForKp(kpId);
   const submissions = listSubmissionsForKp(kpId);
 

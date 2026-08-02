@@ -14,7 +14,7 @@ function fmtTime(ts: number | null): string {
 }
 
 export default async function ClassOverviewPage() {
-  const summaries = listKpClassSummaries();
+  const summaries = await listKpClassSummaries();
   const students = listStudents();
 
   return (

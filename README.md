@@ -48,11 +48,13 @@ Two roles, told apart by which code was entered (see `middleware.ts`, `lib/auth/
 |---|---|
 | `TEACHER_CODE` | `/teach` (authoring/publishing), `/teach/roster`, `/teach/class` |
 | `CLASS_CODE` | `/learn` — students also enter a **student number**, which must already be on the roster |
-| `SESSION_SECRET` | Signs the session cookie; falls back to `ACCESS_CODE` |
+| `SESSION_SECRET` | Optional. Signs the session cookie; generated and stored automatically if unset |
+
+Setting `TEACHER_CODE` and `CLASS_CODE` is enough — the signing key is generated on first start and kept in the database, where students have no way to read it. It is never derived from a code anyone types: when the key was the class code, any student could mint themselves a teacher session.
 
 **With none of these set the deployment is completely open**, and anyone who reaches it can trigger LLM generation (real money every time) and overwrite knowledge points. A standing banner marks that state. Fine to leave unset locally.
 
-Flow: teacher enters with `TEACHER_CODE` → imports a roster at `/teach/roster` (paste `number,name` per line) → students enter with `CLASS_CODE` plus their own number. A number that isn't on the roster is rejected; self-enrolment is deliberately not offered, since one typo would otherwise corrupt the class data. Re-importing updates names without creating duplicate students, so existing records stay attached.
+Flow: teacher enters with `TEACHER_CODE` → imports a roster at `/teach/roster` (paste `number,name` per line) → students enter with `CLASS_CODE` plus their own number. A number that isn't on the roster is rejected; self-enrolment is deliberately not offered, since one typo would otherwise corrupt the class data. Re-importing updates names without creating duplicate students, so existing records stay attached. Removing a student **disables** them rather than deleting: they can no longer sign in, but their submitted work stays in the class records and the action can be undone.
 
 **A student number is not an anti-cheating mechanism.** It is not a secret and one student can enter another's. It is enough to separate and attribute the work of a cooperating class, which is what a small trial needs — don't treat these records as proof of authorship for grading without corroboration.
 
@@ -73,7 +75,8 @@ docker run -d -p 3000:3000 \
   -v magic-data:/data \
   -e DEEPSEEK_API_KEY=sk-... \
   -e DEFAULT_MODEL=deepseek:deepseek-v4-pro \
-  -e ACCESS_CODE=your-code \
+  -e TEACHER_CODE=teacher-code \
+  -e CLASS_CODE=class-code \
   magic
 ```
 

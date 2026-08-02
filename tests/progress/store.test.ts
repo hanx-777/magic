@@ -119,6 +119,92 @@ describe('progress records', () => {
     expect(p.getStudentKpState(a.id, 'kp-1').lastCode).toBe('right');
   });
 
+  it('never lets the score exceed its own denominator (H5 regression)', async () => {
+    const { a } = await seedStudents();
+    const p = await import('@/lib/progress/store');
+
+    // Full five-question attempt…
+    p.recordConceptAttempt(
+      a.id,
+      'kp-1',
+      Array.from({ length: 5 }, (_, i) => ({
+        questionId: `q${i}`,
+        selected: ['A'],
+        isCorrect: true,
+      })),
+    );
+    // …then a shorter, worse one. concept_total used to be overwritten
+    // unconditionally while concept_best kept the max, so the dashboard and
+    // the CSV a teacher pastes into their gradebook read "5 / 2".
+    p.recordConceptAttempt(a.id, 'kp-1', [
+      { questionId: 'q0', selected: ['A'], isCorrect: true },
+      { questionId: 'q1', selected: ['B'], isCorrect: false },
+    ]);
+
+    const [progress] = p.listStudentProgress(a.id);
+    expect(progress.conceptBest).toBe(5);
+    expect(progress.conceptTotal).toBe(5);
+    expect(progress.conceptBest!).toBeLessThanOrEqual(progress.conceptTotal!);
+  });
+
+  it('is idempotent on a retried submission (M2 regression)', async () => {
+    const { a } = await seedStudents();
+    const p = await import('@/lib/progress/store');
+
+    // The client keeps a record queued until acknowledged, so a lost
+    // response replays the identical write. Without the clientId reaching
+    // the server this inserted a second row and inflated submission_count,
+    // which a teacher reads as "how many tries did this student need".
+    const first = p.recordCodeSubmission(a.id, 'kp-1', {
+      code: 'x',
+      verdict: 'WA',
+      passedCases: 0,
+      totalCases: 1,
+      clientId: 'retry-me',
+    });
+    const second = p.recordCodeSubmission(a.id, 'kp-1', {
+      code: 'x',
+      verdict: 'WA',
+      passedCases: 0,
+      totalCases: 1,
+      clientId: 'retry-me',
+    });
+
+    expect(second.id).toBe(first.id);
+    expect(p.listStudentProgress(a.id)[0].submissionCount).toBe(1);
+
+    p.recordConceptAttempt(a.id, 'kp-2', [{ questionId: 'q1', selected: ['A'], isCorrect: true }], 'ca-1');
+    p.recordConceptAttempt(a.id, 'kp-2', [{ questionId: 'q1', selected: ['A'], isCorrect: true }], 'ca-1');
+    const analytics = await import('@/lib/progress/analytics');
+    expect(analytics.questionBreakdownForKp('kp-2')[0].answeredBy).toBe(1);
+  });
+
+  it('reports the real attempt number', async () => {
+    const { a } = await seedStudents();
+    const p = await import('@/lib/progress/store');
+    const one = p.recordConceptAttempt(a.id, 'kp-1', [
+      { questionId: 'q1', selected: ['A'], isCorrect: true },
+    ]);
+    const two = p.recordConceptAttempt(a.id, 'kp-1', [
+      { questionId: 'q1', selected: ['A'], isCorrect: true },
+    ]);
+    expect(one.attemptNo).toBe(1);
+    expect(two.attemptNo).toBe(2);
+  });
+
+  it('keeps lecture_finished once set', async () => {
+    const { a } = await seedStudents();
+    const p = await import('@/lib/progress/store');
+    p.recordLectureView(a.id, 'kp-1');
+    p.recordCodeSubmission(a.id, 'kp-1', {
+      code: 'x',
+      verdict: 'AC',
+      passedCases: 1,
+      totalCases: 1,
+    });
+    expect(p.listStudentProgress(a.id)[0].lectureFinished).toBe(true);
+  });
+
   it('keeps one student’s records out of another’s', async () => {
     const { a, b } = await seedStudents();
     const p = await import('@/lib/progress/store');
@@ -143,7 +229,7 @@ describe('class analytics', () => {
 
     p.recordLectureView(a.id, 'kp-1');
 
-    const rows = analytics.listStudentRowsForKp('kp-1');
+    const rows = await analytics.listStudentRowsForKp('kp-1');
     // Two enrolled, only one active — the inactive row is the one a teacher
     // most needs to see, so it must not be dropped.
     expect(rows).toHaveLength(2);

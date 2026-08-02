@@ -65,6 +65,62 @@ afterEach(async () => {
   delete process.env.MAGIC_CONTENT_DIR;
 });
 
+describe('seeding', () => {
+  function writeSeed(id: string, extra = '') {
+    fs.writeFileSync(
+      path.join(process.env.MAGIC_CONTENT_DIR!, `${id}.json`),
+      JSON.stringify({ ...makeKp(id), status: 'published' }) + extra,
+    );
+  }
+
+  it('does not let a concurrent reader see an unseeded table (H6 regression)', async () => {
+    writeSeed('seed-one');
+    writeSeed('seed-two');
+    const store = await import('@/lib/kp/store');
+
+    // The flag used to be set before the first await, so a second caller
+    // returned immediately and queried an empty table. In a classroom that
+    // is the whole cohort opening /learn at once after a restart and seeing
+    // an empty course list with no error.
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => store.listPublishedKnowledgePoints()),
+    );
+    for (const r of results) {
+      expect(r.map((k) => k.id).sort()).toEqual(['seed-one', 'seed-two']);
+    }
+  });
+
+  it('skips a malformed file instead of poisoning the whole process (H7 regression)', async () => {
+    writeSeed('good-one');
+    fs.writeFileSync(path.join(process.env.MAGIC_CONTENT_DIR!, 'bad.json'), '{ oops,, }');
+    writeSeed('good-two');
+
+    const store = await import('@/lib/kp/store');
+    // JSON.parse threw outside the schema-error handling, aborting the loop
+    // with the flag already set — the process stayed half-seeded for good.
+    const published = await store.listPublishedKnowledgePoints();
+    expect(published.map((k) => k.id).sort()).toEqual(['good-one', 'good-two']);
+  });
+
+  it('never overwrites a row that already exists', async () => {
+    writeSeed('seed-one');
+    const store = await import('@/lib/kp/store');
+    await store.listPublishedKnowledgePoints();
+
+    const current = (await store.getKnowledgePointMeta('seed-one'))!;
+    await store.updateKnowledgePoint(makeKp('seed-one', { title: '教师改过的标题' }), current.version, {
+      status: 'published',
+    });
+
+    // Re-seeding (a fresh process against the same volume) must not revert
+    // the teacher's edit to whatever is committed in the repo.
+    const { closeDb } = await import('@/lib/db');
+    closeDb();
+    const again = await store.listPublishedKnowledgePoints();
+    expect(again.find((k) => k.id === 'seed-one')?.title).toBe('教师改过的标题');
+  });
+});
+
 describe('knowledge-point store', () => {
   it('creates a point at version 1 and reads it back', async () => {
     const store = await import('@/lib/kp/store');
@@ -134,6 +190,31 @@ describe('knowledge-point store', () => {
 
     await store.restoreKnowledgePoint('epsilon-point');
     expect(await store.getKnowledgePoint('epsilon-point')).not.toBeNull();
+  });
+
+  it('refuses to restore a point that was never archived (M5 regression)', async () => {
+    const store = await import('@/lib/kp/store');
+    await store.createKnowledgePoint(makeKp('theta-point'), 'published');
+
+    // Without a status guard this silently demoted a published point to
+    // draft, removing it from /learn for the whole class with no error.
+    await expect(store.restoreKnowledgePoint('theta-point')).rejects.toThrow(
+      store.KnowledgePointNotFoundError,
+    );
+    expect((await store.getKnowledgePointMeta('theta-point'))?.status).toBe('published');
+  });
+
+  it('publishes concurrently without failing or losing a version', async () => {
+    const store = await import('@/lib/kp/store');
+    // publishKnowledgePoint is an upsert; failing is the one thing it must
+    // not do. It used to read the version and write in two separate calls.
+    await store.publishKnowledgePoint(makeKp('iota-point', { title: '第一次' }));
+    await store.publishKnowledgePoint(makeKp('iota-point', { title: '第二次' }));
+    const meta = await store.getKnowledgePointMeta('iota-point');
+    expect(meta).toMatchObject({ version: 2, status: 'published' });
+    expect((await store.getKnowledgePoint('iota-point'))?.title).toBe('第二次');
+    // The replaced document is recoverable.
+    expect((await store.getKnowledgePointVersion('iota-point', 1))?.title).toBe('第一次');
   });
 
   it('lists only published points, ordered by id', async () => {

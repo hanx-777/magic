@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
+import { requireRole } from '@/lib/auth/server';
 import { llmApiError } from '@/lib/server/llm-error-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 import { callLLM } from '@/lib/ai/llm';
@@ -58,6 +59,13 @@ function resolveId(topic: string, modelProposedId: unknown): string {
 }
 
 export async function POST(req: NextRequest) {
+  // Second line of defence behind the middleware's prefix gate. These two
+  // routes are the ones that spend real money and overwrite published
+  // content, so they should not be the only ones relying on a single string
+  // match in one file — the lower-value roster and export routes already
+  // re-check, which had the protection exactly inverted.
+  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+
   try {
     const body = await req.json();
     const { topic, module, difficultyHint } = body as {

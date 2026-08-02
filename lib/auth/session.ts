@@ -67,17 +67,45 @@ async function sign(data: string, secret: string): Promise<string> {
 }
 
 /**
- * The secret the session is signed with. Falls back to ACCESS_CODE so an
- * existing single-code deployment keeps working without a second variable.
- * Returns null when neither is set — callers treat that as "auth disabled".
+ * The signing key, as visible to the Edge middleware.
+ *
+ * It is deliberately NOT derived from any code a user types. It used to fall
+ * back to `ACCESS_CODE`, which is also the class code students are given —
+ * so a student could sign themselves a teacher cookie. The key is now either
+ * `SESSION_SECRET` (supplied out of band) or a random value generated and
+ * stored server-side on first start; `lib/auth/secret.ts` owns that, and
+ * publishes it into `process.env.SESSION_SECRET` at startup so this function
+ * works identically in Edge and Node.
+ *
+ * Returns null only if the process has not been primed yet, which callers
+ * must treat as "cannot verify", never as "allow".
  */
 export function sessionSecret(): string | null {
-  return process.env.SESSION_SECRET || process.env.ACCESS_CODE || null;
+  return process.env.SESSION_SECRET?.trim() || null;
 }
 
-/** True when the deployment has no secret configured, so nothing is gated. */
+/**
+ * True when the operator configured no entry code at all — the documented
+ * local-development mode, where nothing is gated.
+ *
+ * This is intentionally decoupled from the signing key. Tying the two
+ * together is what produced the second critical bug: setting only
+ * `TEACHER_CODE` + `CLASS_CODE` (the configuration the README recommends)
+ * left `sessionSecret()` null, which the gate read as "auth disabled" and
+ * opened the entire deployment to the internet. Whether access is gated is
+ * decided by the codes; how sessions are signed is a separate concern.
+ */
 export function authDisabled(): boolean {
-  return sessionSecret() === null;
+  return !anyEntryCodeConfigured();
+}
+
+/** Any of the three ways an operator can declare the deployment gated. */
+export function anyEntryCodeConfigured(): boolean {
+  return Boolean(
+    process.env.TEACHER_CODE?.trim() ||
+      process.env.CLASS_CODE?.trim() ||
+      process.env.ACCESS_CODE?.trim(),
+  );
 }
 
 export async function createSession(

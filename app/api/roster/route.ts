@@ -2,7 +2,13 @@ import { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { requireRole } from '@/lib/auth/server';
-import { listStudents, parseRoster, removeStudent, upsertRoster } from '@/lib/students/store';
+import {
+  listStudents,
+  parseRoster,
+  removeStudent,
+  restoreStudent,
+  upsertRoster,
+} from '@/lib/students/store';
 
 const log = createLogger('Roster');
 
@@ -40,10 +46,24 @@ export async function POST(req: NextRequest) {
   }
 }
 
+/** Disable a student (soft delete), or reactivate one with `?restore=1`. */
 export async function DELETE(req: NextRequest) {
   if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
   const id = req.nextUrl.searchParams.get('id');
   if (!id) return apiError('MISSING_REQUIRED_FIELD', 400, '缺少 id');
-  removeStudent(id);
-  return apiSuccess({ removed: true });
+
+  // The POST handler had a try/catch and this did not, so any store-level
+  // failure here reached the client as an opaque 500 that the roster page
+  // silently ignored.
+  try {
+    if (req.nextUrl.searchParams.get('restore') === '1') {
+      restoreStudent(id);
+      return apiSuccess({ restored: true });
+    }
+    removeStudent(id);
+    return apiSuccess({ disabled: true });
+  } catch (error) {
+    log.error('Roster update failed:', error);
+    return apiError('INTERNAL_ERROR', 500, error instanceof Error ? error.message : String(error));
+  }
 }

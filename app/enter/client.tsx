@@ -42,7 +42,14 @@ export function EnterForm({ next }: { next?: string }) {
       // Full navigation, not router.push: the session cookie has to be
       // present on the server render of the destination.
       const fallback = data.role === 'teacher' ? '/teach' : '/learn';
-      window.location.href = next && next.startsWith('/') ? next : fallback;
+      // `startsWith('/')` alone accepts protocol-relative URLs, so
+      // ?next=//evil.example would have redirected off-site after a
+      // successful login. Browsers also normalise /\ to //.
+      const safeNext =
+        next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
+          ? next
+          : fallback;
+      window.location.href = safeNext;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

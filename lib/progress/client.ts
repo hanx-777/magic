@@ -72,15 +72,23 @@ export function subscribePending(fn: (pending: number) => void): () => void {
   return () => listeners.delete(fn);
 }
 
-async function post(record: ProgressRecord): Promise<boolean> {
+/**
+ * `clientId` is sent with the record so the server can recognise a retry of
+ * something it already stored. Previously it was generated and kept only
+ * locally, so a response lost in transit produced a duplicate row and an
+ * inflated attempt count for the teacher.
+ */
+async function post(record: ProgressRecord, clientId: string): Promise<boolean> {
   try {
     const res = await fetch('/api/progress', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record),
+      body: JSON.stringify({ ...record, clientId }),
     });
-    // 4xx other than 401 means the server will never accept this record;
-    // keeping it queued forever would be a permanent false "unsynced" badge.
+    // 4xx other than 401 is terminal — the server will never accept this
+    // record (malformed, or the student was disabled), so keeping it queued
+    // would mean a permanent false "unsynced" badge and an endless retry.
+    // 401 stays queued: the session may simply need renewing.
     if (res.status >= 400 && res.status < 500 && res.status !== 401) return true;
     return res.ok;
   } catch {
@@ -97,7 +105,7 @@ export async function reportProgress(record: ProgressRecord): Promise<void> {
   };
   writeQueue([...readQueue(), entry]);
 
-  if (await post(record)) {
+  if (await post(record, entry.clientId)) {
     writeQueue(readQueue().filter((q) => q.clientId !== entry.clientId));
   }
 }
@@ -109,7 +117,7 @@ export async function flushProgressQueue(): Promise<void> {
 
   const remaining: Queued[] = [];
   for (const entry of queue) {
-    if (!(await post(entry.record))) {
+    if (!(await post(entry.record, entry.clientId))) {
       // Stop on the first failure: the rest will fail the same way, and
       // hammering a down server from every open tab helps nobody.
       remaining.push(entry, ...queue.slice(queue.indexOf(entry) + 1));

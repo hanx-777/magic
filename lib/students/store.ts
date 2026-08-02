@@ -8,6 +8,8 @@ export interface Student {
   displayName: string;
   createdAt: number;
   lastSeenAt: number | null;
+  /** Non-null once disabled: can no longer sign in, records are kept. */
+  disabledAt: number | null;
 }
 
 interface Row {
@@ -17,6 +19,7 @@ interface Row {
   display_name: string;
   created_at: number;
   last_seen_at: number | null;
+  disabled_at: number | null;
 }
 
 const toStudent = (r: Row): Student => ({
@@ -26,6 +29,7 @@ const toStudent = (r: Row): Student => ({
   displayName: r.display_name,
   createdAt: r.created_at,
   lastSeenAt: r.last_seen_at,
+  disabledAt: r.disabled_at,
 });
 
 /** The single class id used while the product has no multi-class concept. */
@@ -51,16 +55,27 @@ export function parseRoster(input: string): { entries: RosterEntry[]; errors: st
   input.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line) return;
-    const parts = line.split(/[,，\t]+|\s{2,}|\s+/).filter(Boolean);
+
+    // Split on real column separators only. Splitting on any whitespace also
+    // split names that contain a space, and an Excel paste with a third
+    // column silently ended up with "王小明 三年二班" as the student's name
+    // with no error reported. Extra columns are now dropped deliberately.
+    const parts = line
+      .split(/[,，\t]/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
     if (parts.length < 2) {
       errors.push(`第 ${i + 1} 行无法解析（需要「学号,姓名」）：${line}`);
       return;
     }
-    const [studentNo, ...rest] = parts;
-    const displayName = rest.join(' ');
+    const [studentNo, displayName] = parts;
     if (seen.has(studentNo)) {
       errors.push(`第 ${i + 1} 行学号重复：${studentNo}`);
       return;
+    }
+    if (parts.length > 2) {
+      errors.push(`第 ${i + 1} 行只取了前两列（学号、姓名），其余已忽略：${line}`);
     }
     seen.add(studentNo);
     entries.push({ studentNo, displayName });
@@ -87,7 +102,12 @@ export function upsertRoster(
     const insert = db.prepare(
       'INSERT INTO students (id, class_id, student_no, display_name, created_at) VALUES (?, ?, ?, ?, ?)',
     );
-    const rename = db.prepare('UPDATE students SET display_name = ? WHERE id = ?');
+    // Re-importing a disabled student reactivates them: putting a number back
+    // on the roster is exactly the gesture that means "this person is in the
+    // class again", and their existing work is still attached to the row.
+    const rename = db.prepare(
+      'UPDATE students SET display_name = ?, disabled_at = NULL WHERE id = ?',
+    );
 
     for (const e of entries) {
       const existing = find.get(classId, e.studentNo) as { id: string } | undefined;
@@ -104,15 +124,29 @@ export function upsertRoster(
   return { added, updated };
 }
 
-/** Roster lookup used at sign-in. Returns null when the number is not enrolled. */
+/**
+ * Roster lookup used at sign-in. Returns null when the number is not
+ * enrolled OR has been disabled — a disabled student must not be able to
+ * sign back in, while their existing records stay queryable by the teacher.
+ */
 export function findStudentByNumber(
   studentNo: string,
   classId = DEFAULT_CLASS_ID,
 ): Student | null {
   const row = getDb()
-    .prepare('SELECT * FROM students WHERE class_id = ? AND student_no = ?')
+    .prepare(
+      'SELECT * FROM students WHERE class_id = ? AND student_no = ? AND disabled_at IS NULL',
+    )
     .get(classId, studentNo) as Row | undefined;
   return row ? toStudent(row) : null;
+}
+
+/** True when the id refers to a student who may still record work. */
+export function isStudentActive(id: string): boolean {
+  const row = getDb()
+    .prepare('SELECT 1 FROM students WHERE id = ? AND disabled_at IS NULL')
+    .get(id);
+  return row !== undefined;
 }
 
 export function getStudent(id: string): Student | null {
@@ -131,6 +165,21 @@ export function touchStudent(id: string): void {
   getDb().prepare('UPDATE students SET last_seen_at = ? WHERE id = ?').run(Date.now(), id);
 }
 
+/**
+ * Disables a student rather than deleting the row.
+ *
+ * A hard DELETE could not work: every progress table holds a RESTRICT
+ * foreign key to students(id), so removing anyone who had submitted work
+ * threw a constraint error that the roster UI swallowed — the teacher
+ * clicked ✕ and nothing happened, with no message. Cascading instead would
+ * destroy submitted work, which is the only data in this product that cannot
+ * be rebuilt. Disabling keeps the records queryable and is reversible.
+ */
 export function removeStudent(id: string): void {
-  getDb().prepare('DELETE FROM students WHERE id = ?').run(id);
+  getDb().prepare('UPDATE students SET disabled_at = ? WHERE id = ?').run(Date.now(), id);
+}
+
+/** Undo removeStudent — the student can sign in again. */
+export function restoreStudent(id: string): void {
+  getDb().prepare('UPDATE students SET disabled_at = NULL WHERE id = ?').run(id);
 }

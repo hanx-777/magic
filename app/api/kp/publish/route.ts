@@ -1,8 +1,13 @@
 import { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
+import { requireRole } from '@/lib/auth/server';
 import { knowledgePointSchema } from '@/lib/kp/schema';
-import { publishKnowledgePoint } from '@/lib/kp/store';
+import {
+  KnowledgePointExistsError,
+  VersionConflictError,
+  publishKnowledgePoint,
+} from '@/lib/kp/store';
 
 const log = createLogger('KpPublish');
 
@@ -16,6 +21,13 @@ const log = createLogger('KpPublish');
  * generate at all.
  */
 export async function POST(req: NextRequest) {
+  // Second line of defence behind the middleware's prefix gate. These two
+  // routes are the ones that spend real money and overwrite published
+  // content, so they should not be the only ones relying on a single string
+  // match in one file — the lower-value roster and export routes already
+  // re-check, which had the protection exactly inverted.
+  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+
   try {
     const body = await req.json();
     const result = knowledgePointSchema.safeParse(body);
@@ -31,6 +43,13 @@ export async function POST(req: NextRequest) {
     await publishKnowledgePoint(result.data);
     return apiSuccess({ id: result.data.id });
   } catch (error) {
+    // A concurrent edit is an expected, recoverable outcome the store raises
+    // a dedicated error for — it must not reach the teacher as a 500 telling
+    // them the server broke. The store's own docs said callers map these to
+    // 409; until now no caller did.
+    if (error instanceof VersionConflictError || error instanceof KnowledgePointExistsError) {
+      return apiError('INVALID_REQUEST', 409, error.message);
+    }
     log.error('Knowledge point publish failed:', error);
     return apiError('INTERNAL_ERROR', 500, error instanceof Error ? error.message : String(error));
   }

@@ -1,4 +1,5 @@
 import { getDb } from '@/lib/db';
+import { ensureKnowledgePointsSeeded } from '@/lib/kp/store';
 import { DEFAULT_CLASS_ID } from '@/lib/students/store';
 
 /** Class-level rollups behind /teach/class. */
@@ -14,7 +15,14 @@ export interface KpClassSummary {
   lastActiveAt: number | null;
 }
 
-export function listKpClassSummaries(): KpClassSummary[] {
+/**
+ * Seeding lives in the knowledge-point store and every read there triggers
+ * it — but these queries go straight to the database, so on a fresh
+ * deployment whose first page was /teach/class the teacher saw "还没有已发布
+ * 的知识点" while three published files sat in content/.
+ */
+export async function listKpClassSummaries(): Promise<KpClassSummary[]> {
+  await ensureKnowledgePointsSeeded();
   return getDb()
     .prepare(
       `SELECT kp.id                                    AS kpId,
@@ -52,7 +60,11 @@ export interface StudentKpRow {
  * started are precisely the ones a teacher needs to see, and a progress-first
  * query would silently omit them.
  */
-export function listStudentRowsForKp(kpId: string, classId = DEFAULT_CLASS_ID): StudentKpRow[] {
+export async function listStudentRowsForKp(
+  kpId: string,
+  classId = DEFAULT_CLASS_ID,
+): Promise<StudentKpRow[]> {
+  await ensureKnowledgePointsSeeded();
   const rows = getDb()
     .prepare(
       `SELECT s.id AS studentId, s.student_no AS studentNo, s.display_name AS displayName,

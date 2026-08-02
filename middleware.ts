@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SESSION_COOKIE, sessionSecret, verifySession } from '@/lib/auth/session';
+import { SESSION_COOKIE, authDisabled, sessionSecret, verifySession } from '@/lib/auth/session';
 
 /**
  * Role-aware gate.
@@ -20,23 +20,67 @@ import { SESSION_COOKIE, sessionSecret, verifySession } from '@/lib/auth/session
 /** Reachable without a session at all. */
 const PUBLIC_PREFIXES = ['/enter', '/api/auth/', '/api/health'];
 
-/** Teacher-only. Everything else authenticated is available to both roles. */
-const TEACHER_PREFIXES = ['/teach', '/api/kp/', '/api/roster', '/api/class'];
+/**
+ * Teacher-only. Everything else authenticated is available to both roles.
+ *
+ * The operator/provider endpoints are here because they are teacher tooling,
+ * not learning surface: /api/usage exposes deployment-wide LLM spend,
+ * /api/verify-model and /api/provider/* make the server issue outbound
+ * requests to a caller-supplied URL. Leaving them open to student sessions
+ * handed the largest, least-trusted population the ability to enumerate
+ * provider config and drive server-side fetches.
+ */
+const TEACHER_PREFIXES = [
+  '/teach',
+  '/api/kp/',
+  '/api/roster',
+  '/api/class',
+  '/api/usage',
+  '/api/server-providers',
+  '/api/verify-model',
+  '/api/provider/',
+];
 
 function isUnder(pathname: string, prefixes: string[]): boolean {
   return prefixes.some((p) => pathname === p || pathname.startsWith(p));
 }
 
+/**
+ * Let a request through with any caller-supplied identity headers removed.
+ *
+ * Nothing reads `x-magic-*` today — every handler re-verifies the cookie —
+ * but on the paths that return early these headers reached handlers verbatim
+ * from the client. That is a loaded gun for whoever eventually trusts them,
+ * so they are stripped on every path that does not set them itself.
+ */
+function stripIdentityHeaders(request: NextRequest): NextResponse {
+  const headers = new Headers(request.headers);
+  headers.delete('x-magic-sub');
+  headers.delete('x-magic-role');
+  return NextResponse.next({ request: { headers } });
+}
+
 export async function middleware(request: NextRequest) {
-  const secret = sessionSecret();
   const { pathname } = request.nextUrl;
 
-  // No secret configured: the deployment is ungated by design for local
-  // development. The standing banner in the UI is what keeps this from being
-  // silently shipped to a public URL.
-  if (!secret) return NextResponse.next();
+  // Whether the deployment is gated is decided by the entry codes ALONE.
+  // This used to key off the signing secret, so the README's recommended
+  // config (TEACHER_CODE + CLASS_CODE, no SESSION_SECRET) produced a
+  // completely open deployment — the operator set two access codes and got
+  // no access control.
+  if (authDisabled()) return stripIdentityHeaders(request);
 
-  if (isUnder(pathname, PUBLIC_PREFIXES)) return NextResponse.next();
+  if (isUnder(pathname, PUBLIC_PREFIXES)) return stripIdentityHeaders(request);
+
+  // Gated but unprimed: instrumentation.ts publishes the key at startup, so
+  // this means something is wrong. Fail closed rather than open.
+  const secret = sessionSecret();
+  if (!secret) {
+    return NextResponse.json(
+      { success: false, errorCode: 'INTERNAL_ERROR', error: '服务未就绪' },
+      { status: 503 },
+    );
+  }
 
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value, secret);
 

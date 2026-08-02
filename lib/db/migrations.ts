@@ -116,6 +116,38 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_progress_kp ON kp_progress(kp_id);
     `,
   },
+  {
+    version: 3,
+    name: 'app_secrets_soft_delete_idempotency',
+    up: `
+      -- Server-side secrets that must never be derived from anything a user
+      -- types. The session signing key used to fall back to ACCESS_CODE,
+      -- which is the same string handed to students as the class code — so
+      -- any student could sign themselves a teacher cookie.
+      CREATE TABLE app_secrets (
+        name        TEXT PRIMARY KEY,
+        value       TEXT NOT NULL,
+        created_at  INTEGER NOT NULL
+      );
+
+      -- Soft delete. The foreign keys from every progress table are RESTRICT,
+      -- so a hard DELETE of a student who had submitted anything threw and
+      -- the roster button silently did nothing. Disabling also preserves the
+      -- work, which is the one thing in this product that can't be rebuilt.
+      ALTER TABLE students ADD COLUMN disabled_at INTEGER;
+
+      -- Lets a retried submission be recognised instead of inserted twice.
+      -- The client already generated a clientId but never sent it, so a lost
+      -- response inflated the "attempts" count a teacher reads.
+      ALTER TABLE code_submissions ADD COLUMN client_id TEXT;
+      CREATE UNIQUE INDEX idx_cs_client ON code_submissions(client_id)
+        WHERE client_id IS NOT NULL;
+
+      ALTER TABLE concept_attempts ADD COLUMN client_id TEXT;
+      CREATE UNIQUE INDEX idx_ca_client ON concept_attempts(client_id)
+        WHERE client_id IS NOT NULL;
+    `,
+  },
 ];
 
 /**

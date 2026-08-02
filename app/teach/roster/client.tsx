@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { X } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import type { Student } from '@/lib/students/store';
 
 /**
@@ -52,9 +53,22 @@ export function RosterManager({ initialStudents }: { initialStudents: Student[] 
     }
   };
 
-  const handleRemove = async (id: string) => {
-    await fetch(`/api/roster?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    await refresh();
+  // The response used to be discarded entirely, so a failure looked exactly
+  // like a no-op: the row stayed and nothing was reported.
+  const handleToggleDisabled = async (id: string, disabled: boolean) => {
+    setMessage(null);
+    const url = `/api/roster?id=${encodeURIComponent(id)}${disabled ? '&restore=1' : ''}`;
+    try {
+      const res = await fetch(url, { method: 'DELETE' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setMessage(data?.error ?? (disabled ? '恢复失败' : '停用失败'));
+        return;
+      }
+      await refresh();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
@@ -63,7 +77,7 @@ export function RosterManager({ initialStudents }: { initialStudents: Student[] 
         <div>
           <h1 className="text-xl font-semibold">花名册</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            共 {students.length} 人。学生用这里的学号 + 班级码进入。
+            共 {students.filter((s) => !s.disabledAt).length} 人在册（{students.length} 条记录）。学生用这里的学号 + 班级码进入。
           </p>
         </div>
         <Link href="/teach/class">
@@ -113,9 +127,16 @@ export function RosterManager({ initialStudents }: { initialStudents: Student[] 
             </thead>
             <tbody>
               {students.map((s) => (
-                <tr key={s.id} className="border-t">
+                <tr key={s.id} className={cn('border-t', s.disabledAt && 'text-muted-foreground')}>
                   <td className="px-4 py-2 font-mono text-xs">{s.studentNo}</td>
-                  <td className="px-4 py-2">{s.displayName}</td>
+                  <td className="px-4 py-2">
+                    {s.displayName}
+                    {s.disabledAt && (
+                      <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                        已停用
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2 text-xs text-muted-foreground">
                     {s.lastSeenAt
                       ? new Date(s.lastSeenAt).toLocaleString('zh-CN', {
@@ -127,11 +148,17 @@ export function RosterManager({ initialStudents }: { initialStudents: Student[] 
                   <td className="px-4 py-2 text-right">
                     <Button
                       variant="ghost"
-                      size="icon-sm"
-                      aria-label={`移除 ${s.displayName}`}
-                      onClick={() => handleRemove(s.id)}
+                      size={s.disabledAt ? 'sm' : 'icon-sm'}
+                      aria-label={s.disabledAt ? `恢复 ${s.displayName}` : `停用 ${s.displayName}`}
+                      onClick={() => handleToggleDisabled(s.id, !!s.disabledAt)}
                     >
-                      <X className="h-4 w-4" />
+                      {s.disabledAt ? (
+                        <>
+                          <RotateCcw className="h-4 w-4" /> 恢复
+                        </>
+                      ) : (
+                        <X className="h-4 w-4" />
+                      )}
                     </Button>
                   </td>
                 </tr>

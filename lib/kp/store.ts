@@ -94,7 +94,18 @@ function parseKnowledgePoint(raw: unknown, source: string): KnowledgePoint | nul
 }
 
 function rowToRecord(row: Row): KnowledgePointRecord | null {
-  const kp = parseKnowledgePoint(JSON.parse(row.doc), `db:${row.id}`);
+  // JSON.parse sits outside parseKnowledgePoint's error handling, so an
+  // unparseable `doc` cell used to take down the entire teacher list rather
+  // than skipping the one bad row — the opposite of the graceful degradation
+  // the schema check right below it provides.
+  let doc: unknown;
+  try {
+    doc = JSON.parse(row.doc);
+  } catch (error) {
+    log.error(`Corrupt document for knowledge point ${row.id}, skipping:`, error);
+    return null;
+  }
+  const kp = parseKnowledgePoint(doc, `db:${row.id}`);
   if (!kp) return null;
   return {
     id: row.id,
@@ -118,16 +129,34 @@ function rowToRecord(row: Row): KnowledgePointRecord | null {
  * left in the repo can't silently revert a teacher's edits on the next
  * restart.
  */
-// Keyed by database path rather than a plain boolean so that pointing
-// MAGIC_DB_PATH at a different file (tests do this per case) re-seeds
-// instead of silently inheriting the previous database's "already done".
-let seededFor: string | null = null;
+// The in-flight seed, keyed by database path. Caching the PROMISE rather
+// than a boolean is load-bearing: the previous version set a flag before its
+// first `await`, so a concurrent request returned from ensureSeeded()
+// immediately and queried a table that was still empty. The failure mode was
+// a whole class opening /learn at once after a restart and seeing an empty
+// course list with no error.
+let seeding: { path: string; promise: Promise<void> } | null = null;
 
-async function ensureSeeded(): Promise<void> {
+/** Exported for callers that query the tables directly (see lib/progress/analytics.ts). */
+export function ensureKnowledgePointsSeeded(): Promise<void> {
+  return ensureSeeded();
+}
+
+function ensureSeeded(): Promise<void> {
   const dbPath = databasePath();
-  if (seededFor === dbPath) return;
-  seededFor = dbPath;
+  if (seeding?.path === dbPath) return seeding.promise;
 
+  const promise = doSeed().catch((error) => {
+    // Let the next caller retry rather than leaving the process wedged on a
+    // half-finished seed forever.
+    if (seeding?.path === dbPath) seeding = null;
+    throw error;
+  });
+  seeding = { path: dbPath, promise };
+  return promise;
+}
+
+async function doSeed(): Promise<void> {
   const db = getDb();
   let files: string[];
   try {
@@ -141,12 +170,20 @@ async function ensureSeeded(): Promise<void> {
   let imported = 0;
 
   for (const file of files) {
-    const raw = await fs.readFile(path.join(contentDir(), file), 'utf-8');
-    const kp = parseKnowledgePoint(JSON.parse(raw), file);
-    if (!kp) continue;
-    if (exists.get(kp.id)) continue;
-    insertRow(kp, kp.status === 'published' ? 'published' : 'draft');
-    imported++;
+    // Per-file, because JSON.parse throws OUTSIDE parseKnowledgePoint's own
+    // error handling: one stray comma in one content file used to abort the
+    // whole loop, and since the flag was already set, that process stayed
+    // half-seeded for good. A bad file is now skipped and reported.
+    try {
+      const raw = await fs.readFile(path.join(contentDir(), file), 'utf-8');
+      const kp = parseKnowledgePoint(JSON.parse(raw), file);
+      if (!kp) continue;
+      if (exists.get(kp.id)) continue;
+      insertRow(kp, kp.status === 'published' ? 'published' : 'draft');
+      imported++;
+    } catch (error) {
+      log.error(`Failed to seed ${file}, skipping:`, error);
+    }
   }
 
   if (imported > 0) log.info(`Seeded ${imported} knowledge point(s) from ${contentDir()}`);
@@ -246,12 +283,29 @@ export async function createKnowledgePoint(
   status: 'draft' | 'published' = 'draft',
 ): Promise<KnowledgePointRecord> {
   await ensureSeeded();
-  if (await knowledgePointExists(kp.id)) throw new KnowledgePointExistsError(kp.id);
 
   const doc: KnowledgePoint = { ...kp, status: status === 'published' ? 'published' : 'draft' };
-  insertRow(doc, status);
-  const record = await requireRecord(kp.id);
-  return record;
+  try {
+    insertRow(doc, status);
+  } catch (error) {
+    // The primary key is the authority, not a preceding existence check —
+    // a check-then-insert has an await between the two and lets a concurrent
+    // create through, leaking a raw SQLite error instead of the 409 this
+    // function's contract promises.
+    if (isPrimaryKeyViolation(error)) throw new KnowledgePointExistsError(kp.id);
+    throw error;
+  }
+  return requireRecord(kp.id);
+}
+
+function isPrimaryKeyViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof (error as { code: unknown }).code === 'string' &&
+    (error as { code: string }).code.startsWith('SQLITE_CONSTRAINT_PRIMARYKEY')
+  );
 }
 
 /**
@@ -313,20 +367,32 @@ export async function updateKnowledgePoint(
 }
 
 /** Soft delete: hides the point from students and from getKnowledgePoint,
- * while keeping the row (and any future student submissions referencing it). */
+ * while keeping the row (and any student submissions referencing it). */
 export async function archiveKnowledgePoint(id: string): Promise<void> {
   await ensureSeeded();
   const result = getDb()
-    .prepare(`UPDATE knowledge_points SET status = 'archived', updated_at = ? WHERE id = ?`)
+    .prepare(
+      `UPDATE knowledge_points SET status = 'archived', updated_at = ?
+        WHERE id = ? AND status != 'archived'`,
+    )
     .run(Date.now(), id);
   if (result.changes === 0) throw new KnowledgePointNotFoundError(id);
 }
 
-/** Undo archiveKnowledgePoint, returning the point to draft for re-review. */
+/**
+ * Undo archiveKnowledgePoint, returning the point to draft for re-review.
+ *
+ * Scoped to archived rows on purpose. Without the status guard this silently
+ * demoted a *published* point to draft, which removes it from /learn for the
+ * whole class with no error raised anywhere.
+ */
 export async function restoreKnowledgePoint(id: string): Promise<void> {
   await ensureSeeded();
   const result = getDb()
-    .prepare(`UPDATE knowledge_points SET status = 'draft', updated_at = ? WHERE id = ?`)
+    .prepare(
+      `UPDATE knowledge_points SET status = 'draft', updated_at = ?
+        WHERE id = ? AND status = 'archived'`,
+    )
     .run(Date.now(), id);
   if (result.changes === 0) throw new KnowledgePointNotFoundError(id);
 }
@@ -365,12 +431,37 @@ export async function getKnowledgePointVersion(
  */
 export async function publishKnowledgePoint(kp: KnowledgePoint): Promise<void> {
   await ensureSeeded();
-  const meta = await getKnowledgePointMeta(kp.id);
-  if (!meta) {
-    await createKnowledgePoint(kp, 'published');
-    return;
-  }
-  await updateKnowledgePoint(kp, meta.version, { status: 'published' });
+  const db = getDb();
+  const doc: KnowledgePoint = { ...kp, status: 'published' };
+  const now = Date.now();
+
+  // One transaction, no awaits inside. Reading the version and then writing
+  // in a separate call left a real interleaving point: two teachers hitting
+  // 发布 at once both read the same version, and the loser got a raw SQLite
+  // error or a spurious conflict out of a function whose whole contract is
+  // "upsert" — the one thing it must not do is fail.
+  db.transaction(() => {
+    const current = db.prepare('SELECT version, doc FROM knowledge_points WHERE id = ?').get(kp.id) as
+      | { version: number; doc: string }
+      | undefined;
+
+    if (!current) {
+      insertRow(doc, 'published');
+      return;
+    }
+
+    db.prepare(
+      `INSERT OR REPLACE INTO knowledge_point_versions (kp_id, version, doc, note, created_at)
+       VALUES (?, ?, ?, NULL, ?)`,
+    ).run(kp.id, current.version, current.doc, now);
+
+    db.prepare(
+      `UPDATE knowledge_points
+          SET version = version + 1, status = 'published', title = ?, module = ?,
+              difficulty = ?, doc = ?, updated_at = ?
+        WHERE id = ?`,
+    ).run(doc.title, doc.module, doc.difficulty, JSON.stringify(doc), now, kp.id);
+  })();
 }
 
 async function requireRecord(id: string): Promise<KnowledgePointRecord> {

@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
-import { SESSION_COOKIE, SESSION_TTL_MS, createSession, sessionSecret } from '@/lib/auth/session';
+import { SESSION_COOKIE, SESSION_TTL_MS, authDisabled, createSession } from '@/lib/auth/session';
+import { primeSessionSecret } from '@/lib/auth/secret';
 import { DEFAULT_CLASS_ID, findStudentByNumber, touchStudent } from '@/lib/students/store';
 
 const log = createLogger('AuthLogin');
@@ -23,10 +24,13 @@ function constantTimeEquals(a: string, b: string): boolean {
  *    creating a student row for it would quietly corrupt the class data.
  */
 export async function POST(req: NextRequest) {
-  const secret = sessionSecret();
-  if (!secret) {
+  if (authDisabled()) {
     return apiError('INVALID_REQUEST', 400, '当前部署未启用门禁，无需登录');
   }
+  // Server-side key, never one of the codes below. Resolving it here rather
+  // than reading an env var is what makes it impossible for the class code
+  // to double as the signing key.
+  const secret = primeSessionSecret();
 
   let body: { code?: string; studentNo?: string; name?: string };
   try {

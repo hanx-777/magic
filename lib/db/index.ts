@@ -28,16 +28,28 @@ export function getDb(): Database.Database {
     fs.mkdirSync(path.dirname(file), { recursive: true });
   }
 
-  db = new Database(file);
-  // WAL lets readers proceed during a write — relevant once students are
-  // submitting while the teacher is saving. foreign_keys is off by default
-  // in SQLite and has to be enabled per connection.
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
+  // Built into a local first and only published to the module singleton once
+  // migrations succeed. Assigning up front meant a failed migration cached a
+  // handle with no schema: the first request showed the real SQL error and
+  // every request after it showed "no such table", hiding the actual cause
+  // for the rest of the process's life.
+  const opened = new Database(file);
+  try {
+    // WAL lets readers proceed during a write — relevant once students are
+    // submitting while the teacher is saving. foreign_keys is off by default
+    // in SQLite and has to be enabled per connection. Both must be set
+    // outside a transaction, which is why they precede runMigrations.
+    opened.pragma('journal_mode = WAL');
+    opened.pragma('foreign_keys = ON');
 
-  const applied = runMigrations(db);
-  if (applied > 0) log.info(`Applied ${applied} migration(s) to ${file}`);
+    const applied = runMigrations(opened);
+    if (applied > 0) log.info(`Applied ${applied} migration(s) to ${file}`);
+  } catch (error) {
+    opened.close();
+    throw error;
+  }
 
+  db = opened;
   return db;
 }
 

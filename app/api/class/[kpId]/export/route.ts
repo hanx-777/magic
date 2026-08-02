@@ -7,8 +7,12 @@ import { listStudentRowsForKp } from '@/lib/progress/analytics';
 /** RFC4180 quoting; a name or id containing a comma must not shift columns. */
 function csvCell(v: string | number | null): string {
   if (v === null || v === undefined) return '';
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = String(v);
+  // Neutralise spreadsheet formulas. Names and student numbers are pasted in
+  // by the teacher from their own files, and a cell starting with = + - or @
+  // executes when they open this export in Excel.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 /**
@@ -25,7 +29,7 @@ export async function GET(
   const { kpId } = await params;
   if (!KP_ID_PATTERN.test(kpId)) return apiError('INVALID_REQUEST', 400, 'kpId 不合法');
 
-  const rows = listStudentRowsForKp(kpId);
+  const rows = await listStudentRowsForKp(kpId);
   const header = ['学号', '姓名', '看过讲解', '概念检查得分', '概念检查总分', '练习通过', '提交次数', '最近活动'];
   const lines = [
     header.join(','),
