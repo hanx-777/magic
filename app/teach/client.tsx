@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TeachPreview } from '@/components/teach/TeachPreview';
 import { SiteHeader } from '@/components/site-header';
+import { getModelRequestHeaders } from '@/lib/client/model-headers';
 import { knowledgePointSchema } from '@/lib/kp/schema';
 import type { KnowledgePoint } from '@/lib/kp/types';
 
@@ -212,7 +213,7 @@ export function TeachWorkspace({
     try {
       const res = await fetch('/api/kp/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getModelRequestHeaders() },
         body: JSON.stringify({ topic, module: module || undefined }),
       });
       const data = await res.json();

@@ -6,6 +6,7 @@ import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import { SettingsDialog } from '@/components/settings';
 import { SessionMenu } from '@/components/session-menu';
+import { ModelQuickSwitcher } from '@/components/model-quick-switcher';
 
 /**
  * Language switcher + settings gear, with the dialog state owned locally so
@@ -26,6 +27,7 @@ export function GlobalControls({ compact = false }: { compact?: boolean }) {
     <div className="flex items-center gap-2">
       <SessionMenu />
       <LanguageSwitcher />
+      <ModelQuickSwitcher compact={compact} />
       <Button
         variant="outline"
         size={compact ? 'icon-sm' : 'icon'}

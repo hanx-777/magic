@@ -1,4 +1,5 @@
 import type { CodeConfig } from '@/lib/types/widgets';
+import { getModelRequestHeaders } from '@/lib/client/model-headers';
 import type { JudgeReport } from './runner';
 
 export interface DiagnosisResult {
@@ -38,7 +39,7 @@ export async function diagnoseFailure(
   try {
     const res = await fetch('/api/code-diagnose', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getModelRequestHeaders() },
       body: JSON.stringify({
         exerciseDescription: exercise.description,
         studentCode,

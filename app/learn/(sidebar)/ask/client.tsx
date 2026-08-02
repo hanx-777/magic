@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { TopicRequestBox } from '@/components/topics/TopicRequestBox';
+import { getModelRequestHeaders } from '@/lib/client/model-headers';
 import { cn } from '@/lib/utils';
 
 interface ExplainPayload {
@@ -66,7 +67,7 @@ export function AskWorkspace({
   const post = async (body: Record<string, unknown>) => {
     const res = await fetch('/api/learn/ask', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getModelRequestHeaders() },
       body: JSON.stringify(body),
     });
     const data = await res.json();

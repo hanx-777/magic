@@ -1596,7 +1596,7 @@
     "noVisionWarning": "O modelo atual não suporta visão. As imagens ainda podem ser colocadas nos slides, mas o modelo não conseguirá entender o conteúdo das imagens para otimizar seleção e layout",
     "serverConfigured": "Servidor",
     "serverConfiguredNotice": "Este provedor é gerenciado pelo servidor e não pode ser editado aqui. Para usar suas próprias credenciais, adicione um provedor separado.",
-    "notWiredNotice": "O modelo/credenciais escolhidos aqui não afetam a geração atual — a geração sempre usa o modelo configurado no servidor. \"Testar Conexão\" apenas verifica se essas credenciais são válidas.",
+    "modelRouteOverrideNotice": "O modelo escolhido aqui é usado nas próximas solicitações de geração. Se um operador tiver configurado uma rota de modelo no servidor (MODEL_ROUTES) para uma etapa específica, essa rota substitui sua escolha aqui.",
     "ttsProviderEnabledLabel": "Ativar este provedor",
     "ttsProviderEnabledHint": "Quando desligado, este provedor fica oculto no seletor de voz e nunca é atribuído automaticamente.",
     "ttsProviderUnavailableHint": "Configure este provedor antes de ativá-lo.",
