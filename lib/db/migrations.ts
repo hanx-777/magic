@@ -224,6 +224,42 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_trv_student ON topic_request_votes(student_id);
     `,
   },
+  {
+    version: 5,
+    name: 'generation_tasks',
+    up: `
+      -- Task-ifies /api/kp/generate (P3): a single request used to block
+      -- for the whole 2.5-5 minute, 3-5-real-LLM-call pipeline with no way
+      -- to see progress, refresh, or cancel. Now the route creates this row
+      -- and returns immediately; the pipeline runs in the background (this
+      -- is a single persistent Node process, not serverless, so an
+      -- un-awaited promise can keep running after the response is sent) and
+      -- writes its progress here for /teach to poll.
+      CREATE TABLE generation_tasks (
+        id            TEXT PRIMARY KEY,
+        status        TEXT NOT NULL CHECK (status IN ('pending','running','succeeded','failed','cancelled')),
+        -- Which pipeline stage is currently running/just finished — surfaced
+        -- to the teacher instead of one static "生成中…" for the whole
+        -- 2.5-5 minutes.
+        stage         TEXT NOT NULL CHECK (stage IN ('kp-author','lecture-decks','done')),
+        topic         TEXT NOT NULL,
+        module         TEXT,
+        difficulty_hint TEXT,
+        -- Staged persistence: filled in as soon as kp-author succeeds, so a
+        -- lecture-deck failure (or a cancel) after that point doesn't lose
+        -- the already-generated explanation/conceptCheck/exercise — the
+        -- same "partial content survives a partial failure" principle as
+        -- generateLectureDecks degrading to an empty deck rather than
+        -- failing the whole knowledge point.
+        partial_result TEXT,
+        result        TEXT,
+        error         TEXT,
+        created_at    INTEGER NOT NULL,
+        updated_at    INTEGER NOT NULL
+      );
+      CREATE INDEX idx_gt_status ON generation_tasks(status, updated_at DESC);
+    `,
+  },
 ];
 
 /**

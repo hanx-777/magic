@@ -41,6 +41,11 @@ export interface LectureGenerationInput {
   suggestions: string;
   /** Used as every generated Scene's `stageId` — the knowledge point's id. */
   stageId: string;
+  /** P3: lets a cancelled generation task (lib/generation/run-task.ts)
+   * interrupt an in-flight call instead of waiting for it to finish on its
+   * own. Optional so callers outside the task runner (none currently, but
+   * nothing requires one) aren't forced to construct one. */
+  abortSignal?: AbortSignal;
 }
 
 export interface LectureGenerationResult {
@@ -97,7 +102,13 @@ async function generateStudentLecture(input: LectureGenerationInput): Promise<Le
   if (!prompt) throw new Error('Failed to load the student-lecture prompt template');
 
   const { text } = await callLLM(
-    { model: input.model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 12000 },
+    {
+      model: input.model,
+      system: prompt.system,
+      prompt: prompt.user,
+      maxOutputTokens: 12000,
+      abortSignal: input.abortSignal,
+    },
     'student-lecture',
     { retries: GENERATION_RETRIES, validate: zodRetryValidate(studentLectureOutputSchema) },
     THINKING_DISABLED,
@@ -113,7 +124,7 @@ async function generateStudentLecture(input: LectureGenerationInput): Promise<Le
     // 'interactive' — a second LLM call generates the widget's self-contained
     // HTML. If it fails, drop just this one scene; the rest of the deck ships.
     try {
-      const html = await generateWidgetHtml(input.model, scene);
+      const html = await generateWidgetHtml(input.model, scene, input.abortSignal);
       scenes.push(assembleInteractiveScene(scene, html, scenes.length, input.stageId));
     } catch (error) {
       log.warn(`Widget generation failed for scene "${scene.id}" (${scene.widgetType}), dropping it`, error);
@@ -133,7 +144,13 @@ async function generateTeacherLecture(input: LectureGenerationInput): Promise<Le
   if (!prompt) throw new Error('Failed to load the teacher-lecture prompt template');
 
   const { text } = await callLLM(
-    { model: input.model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 10000 },
+    {
+      model: input.model,
+      system: prompt.system,
+      prompt: prompt.user,
+      maxOutputTokens: 10000,
+      abortSignal: input.abortSignal,
+    },
     'teacher-lecture',
     { retries: GENERATION_RETRIES, validate: zodRetryValidate(teacherLectureOutputSchema) },
     THINKING_DISABLED,
@@ -142,13 +159,17 @@ async function generateTeacherLecture(input: LectureGenerationInput): Promise<Le
   return { scenes: parsed.scenes.map((scene, i) => assembleSlideScene(scene, i, input.stageId)) };
 }
 
-async function generateWidgetHtml(model: LanguageModel, scene: SimpleInteractiveScene): Promise<string> {
+async function generateWidgetHtml(
+  model: LanguageModel,
+  scene: SimpleInteractiveScene,
+  abortSignal?: AbortSignal,
+): Promise<string> {
   const promptId = `${scene.widgetType}-content` as PromptId;
   const prompt = buildPrompt(promptId, { ...scene.widgetVariables, languageDirective: LANGUAGE_DIRECTIVE });
   if (!prompt) throw new Error(`Failed to load the ${promptId} prompt template`);
 
   const { text } = await callLLM(
-    { model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 20000 },
+    { model, system: prompt.system, prompt: prompt.user, maxOutputTokens: 20000, abortSignal },
     promptId,
     {
       retries: GENERATION_RETRIES,

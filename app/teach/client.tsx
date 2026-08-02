@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { produce } from 'immer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,15 @@ import { knowledgePointSchema } from '@/lib/kp/schema';
 import type { KnowledgePoint } from '@/lib/kp/types';
 
 type Phase = 'input' | 'generating' | 'preview' | 'publishing' | 'published';
+type GenerationStage = 'kp-author' | 'lecture-decks' | 'done';
+
+const STAGE_LABEL: Record<GenerationStage, string> = {
+  'kp-author': '正在生成讲解结构…',
+  'lecture-decks': '正在生成讲解演示（幻灯片）…',
+  done: '完成',
+};
+
+const POLL_INTERVAL_MS = 2000;
 
 /**
  * Teacher-side authoring workspace — a single teaching-assistant AI (no
@@ -42,6 +52,13 @@ export interface TeachWorkspaceProps {
    */
   initialDraft?: KnowledgePoint;
   initialVersion?: number;
+  /**
+   * Resolved server-side from `?taskId=` — resumes watching a generation
+   * task that was already running before a refresh (or a link shared while
+   * it was in progress). The task itself runs server-side regardless of
+   * whether anyone is watching; this only restores the client-side poll.
+   */
+  initialTaskId?: string;
   pendingRequestCount?: number;
   recentQuestionCount?: number;
 }
@@ -51,10 +68,12 @@ export function TeachWorkspace({
   requestId,
   initialDraft,
   initialVersion,
+  initialTaskId,
   pendingRequestCount = 0,
   recentQuestionCount = 0,
 }: TeachWorkspaceProps) {
-  const [phase, setPhase] = useState<Phase>(initialDraft ? 'preview' : 'input');
+  const router = useRouter();
+  const [phase, setPhase] = useState<Phase>(initialDraft ? 'preview' : initialTaskId ? 'generating' : 'input');
   const [topic, setTopic] = useState(initialTopic ?? initialDraft?.title ?? '两个栈实现队列');
   const [module, setModule] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +82,20 @@ export function TeachWorkspace({
   // undefined = this draft has never been published (createKnowledgePoint);
   // a number = re-editing that exact version (updateKnowledgePoint's lock).
   const [version, setVersion] = useState<number | undefined>(initialVersion);
+  const [genStage, setGenStage] = useState<GenerationStage | null>(initialTaskId ? 'kp-author' : null);
+  const taskIdRef = useRef<string | null>(initialTaskId ?? null);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+    pollTimerRef.current = null;
+  }, []);
+
+  // A teacher navigating away mid-generation must not leave a dangling
+  // client-side poll loop running against an unmounted component (the task
+  // itself keeps running server-side regardless — /teach/points' 编辑 flow,
+  // not this component, is how a stranded task would be noticed today).
+  useEffect(() => stopPolling, [stopPolling]);
 
   // Lets any nested editor mutate `draft` with a plain-looking recipe
   // (`kp.explanation[i].markdown = text`) instead of hand-written spreads
@@ -77,10 +110,88 @@ export function TeachWorkspace({
   // /api/kp/publish, which re-validates the same schema server-side anyway.
   const validation = useMemo(() => (draft ? knowledgePointSchema.safeParse(draft) : null), [draft]);
 
+  // Polls a running generation task instead of the old single blocking
+  // request — /api/kp/generate now returns a taskId immediately and the
+  // pipeline runs server-side, surviving this component being unmounted (see
+  // stopPolling's effect above, which only stops the CLIENT from watching).
+  const pollTask = useCallback(
+    (taskId: string) => {
+      const tick = async () => {
+        try {
+          const res = await fetch(`/api/kp/generate?taskId=${encodeURIComponent(taskId)}`);
+          const data = await res.json();
+          if (res.status === 404) {
+            // Not transient — this taskId will never resolve (stale link,
+            // or a dev-only db reset). Retrying forever would silently hang
+            // the page on "生成中…" with no way out.
+            setError('这个生成任务不存在，可能已经过期。请重新生成。');
+            setPhase('input');
+            router.replace('/teach', { scroll: false });
+            return;
+          }
+          if (!res.ok || !data.success) {
+            // Any other failure is treated as transient (e.g. a momentary
+            // network blip) — keep polling rather than failing the whole
+            // generation over one bad poll.
+            pollTimerRef.current = setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+
+          if (taskIdRef.current !== taskId) return; // superseded by a newer generate/cancel
+
+          setGenStage(data.stage);
+
+          if (data.status === 'succeeded') {
+            setDraft(data.knowledgePoint);
+            setVersion(undefined);
+            if (data.idRenamed) {
+              setNote(`「${data.baseId}」这个 id 已被占用，已自动改为「${data.knowledgePoint.id}」。`);
+            }
+            setPhase('preview');
+            router.replace('/teach', { scroll: false });
+            return;
+          }
+          if (data.status === 'failed') {
+            setError(data.error ?? '生成失败');
+            setPhase('input');
+            router.replace('/teach', { scroll: false });
+            return;
+          }
+          if (data.status === 'cancelled') {
+            setError('已取消生成');
+            setPhase('input');
+            router.replace('/teach', { scroll: false });
+            return;
+          }
+
+          // pending/running: keep polling.
+          pollTimerRef.current = setTimeout(tick, POLL_INTERVAL_MS);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+          setPhase('input');
+        }
+      };
+      void tick();
+    },
+    [router],
+  );
+
+  // Resumes watching a task that was already running before this component
+  // mounted (a refresh, or opening a link shared mid-generation) — the task
+  // itself never stopped, only the client-side view of it did. Runs once:
+  // initialTaskId is a server-resolved prop that cannot change without a
+  // full navigation, which would remount this component anyway.
+  useEffect(() => {
+    if (initialTaskId) pollTask(initialTaskId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleGenerate = async () => {
     setPhase('generating');
     setError(null);
     setNote(null);
+    setGenStage('kp-author');
+    stopPolling();
     try {
       const res = await fetch('/api/kp/generate', {
         method: 'POST',
@@ -93,19 +204,33 @@ export function TeachWorkspace({
         setPhase('input');
         return;
       }
-      setDraft(data.knowledgePoint);
-      // A freshly generated draft is never versioned yet — even when this
-      // workspace started as a re-edit session (initialVersion set), hitting
-      // 重新生成 replaces the draft with brand-new content that publish must
-      // create, not update against the old point's version.
-      setVersion(undefined);
-      if (data.idRenamed) {
-        setNote(`「${data.baseId}」这个 id 已被占用，已自动改为「${data.knowledgePoint.id}」。`);
-      }
-      setPhase('preview');
+      taskIdRef.current = data.taskId;
+      // Carries the task into the URL so a refresh (or a shared link) can
+      // resume watching it via initialTaskId instead of losing track of it —
+      // this is the actual fix for "刷新即断" (DELIVERY.md known gap 4): the
+      // task keeps running server-side either way, but before this the
+      // client had no way to reconnect to it.
+      router.replace(`/teach?taskId=${encodeURIComponent(data.taskId)}`, { scroll: false });
+      pollTask(data.taskId);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setPhase('input');
+    }
+  };
+
+  const handleCancel = async () => {
+    const taskId = taskIdRef.current;
+    if (!taskId) return;
+    stopPolling();
+    taskIdRef.current = null;
+    setPhase('input');
+    setError('已取消生成');
+    router.replace('/teach', { scroll: false });
+    try {
+      await fetch(`/api/kp/generate?taskId=${encodeURIComponent(taskId)}`, { method: 'DELETE' });
+    } catch {
+      // The task keeps running server-side either way; the teacher can
+      // still see the eventual result from /teach/points once it lands.
     }
   };
 
@@ -203,9 +328,21 @@ export function TeachWorkspace({
           />
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
-        <Button onClick={handleGenerate} disabled={phase === 'generating' || !topic.trim()}>
-          {phase === 'generating' ? '生成中…' : '生成讲解结构'}
-        </Button>
+        {phase === 'generating' ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">
+              {genStage ? STAGE_LABEL[genStage] : STAGE_LABEL['kp-author']}
+              （3–5 分钟，可以先去做别的，回来刷新页面进度还在）
+            </p>
+            <Button variant="outline" onClick={handleCancel}>
+              取消
+            </Button>
+          </div>
+        ) : (
+          <Button onClick={handleGenerate} disabled={!topic.trim()}>
+            生成讲解结构
+          </Button>
+        )}
         </div>
       </>
     );

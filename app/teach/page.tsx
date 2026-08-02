@@ -18,9 +18,9 @@ export const dynamic = 'force-dynamic';
 export default async function TeachPage({
   searchParams,
 }: {
-  searchParams: Promise<{ requestId?: string; editId?: string }>;
+  searchParams: Promise<{ requestId?: string; editId?: string; taskId?: string }>;
 }) {
-  const { requestId, editId } = await searchParams;
+  const { requestId, editId, taskId } = await searchParams;
 
   // A request that has been handled by someone else in the meantime is
   // ignored rather than erroring — the teacher still gets a usable form.
@@ -38,6 +38,7 @@ export default async function TeachPage({
       requestId={usable ? request.id : undefined}
       initialDraft={editRecord?.kp}
       initialVersion={editRecord?.version}
+      initialTaskId={taskId}
       pendingRequestCount={countOpenRequests()}
       recentQuestionCount={questionSummary().recent7d}
     />

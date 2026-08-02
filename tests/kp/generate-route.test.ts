@@ -69,13 +69,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function teacherGenerate(body: unknown) {
-  const { NextRequest } = await import('next/server');
-  const req = new NextRequest('http://localhost/api/kp/generate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+async function mockTeacherSession() {
   const server = await import('@/lib/auth/server');
   vi.spyOn(server, 'requireRole').mockResolvedValue({
     sub: 'teacher',
@@ -83,18 +77,48 @@ async function teacherGenerate(body: unknown) {
     iat: 0,
     exp: Number.MAX_SAFE_INTEGER,
   });
+}
+
+/**
+ * POST is task-ified (P3): it returns a taskId immediately and the pipeline
+ * runs in an un-awaited background promise. The mocked callLLM resolves
+ * near-instantly, but the task still finishes asynchronously relative to
+ * this call — poll GET the same way /teach's client does, rather than
+ * asserting on POST's own (now minimal) response body.
+ */
+async function generateAndAwaitTask(body: unknown): Promise<{ status: number; data: Record<string, unknown> }> {
+  await mockTeacherSession();
+  const { NextRequest } = await import('next/server');
+  const postReq = new NextRequest('http://localhost/api/kp/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
   const route = await import('@/app/api/kp/generate/route');
-  return route.POST(req);
+  const postRes = await route.POST(postReq);
+  expect(postRes.status).toBe(200);
+  const { taskId } = await postRes.json();
+  expect(typeof taskId).toBe('string');
+
+  for (let i = 0; i < 50; i++) {
+    const getReq = new NextRequest(`http://localhost/api/kp/generate?taskId=${taskId}`);
+    const getRes = await route.GET(getReq);
+    const data = await getRes.json();
+    if (data.status !== 'pending' && data.status !== 'running') {
+      return { status: getRes.status, data };
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error('Task never left pending/running — is the background promise actually resolving?');
 }
 
 describe('/api/kp/generate id collision', () => {
   it('keeps the model-proposed id when it is free', async () => {
     callLLM.mockResolvedValue({ text: JSON.stringify(makeKp('fresh-topic')) });
 
-    const res = await teacherGenerate({ topic: '一个全新的话题' });
-    expect(res.status).toBe(200);
-    const data = await res.json();
-    expect(data.knowledgePoint.id).toBe('fresh-topic');
+    const { data } = await generateAndAwaitTask({ topic: '一个全新的话题' });
+    expect(data.status).toBe('succeeded');
+    expect((data.knowledgePoint as KnowledgePoint).id).toBe('fresh-topic');
     expect(data.idRenamed).toBe(false);
   });
 
@@ -104,12 +128,11 @@ describe('/api/kp/generate id collision', () => {
 
     callLLM.mockResolvedValue({ text: JSON.stringify(makeKp('stack-queue')) });
 
-    const res = await teacherGenerate({ topic: '两个栈实现队列' });
-    expect(res.status).toBe(200);
-    const data = await res.json();
+    const { data } = await generateAndAwaitTask({ topic: '两个栈实现队列' });
+    expect(data.status).toBe('succeeded');
     expect(data.idRenamed).toBe(true);
     expect(data.baseId).toBe('stack-queue');
-    expect(data.knowledgePoint.id).toBe('stack-queue-2');
+    expect((data.knowledgePoint as KnowledgePoint).id).toBe('stack-queue-2');
   });
 
   it('keeps disambiguating past the second collision', async () => {
@@ -119,9 +142,8 @@ describe('/api/kp/generate id collision', () => {
 
     callLLM.mockResolvedValue({ text: JSON.stringify(makeKp('stack-queue')) });
 
-    const res = await teacherGenerate({ topic: '两个栈实现队列' });
-    const data = await res.json();
-    expect(data.knowledgePoint.id).toBe('stack-queue-3');
+    const { data } = await generateAndAwaitTask({ topic: '两个栈实现队列' });
+    expect((data.knowledgePoint as KnowledgePoint).id).toBe('stack-queue-3');
   });
 
   it('treats an archived id as still taken', async () => {
@@ -133,9 +155,8 @@ describe('/api/kp/generate id collision', () => {
 
     callLLM.mockResolvedValue({ text: JSON.stringify(makeKp('old-topic')) });
 
-    const res = await teacherGenerate({ topic: '旧话题' });
-    const data = await res.json();
+    const { data } = await generateAndAwaitTask({ topic: '旧话题' });
     expect(data.idRenamed).toBe(true);
-    expect(data.knowledgePoint.id).toBe('old-topic-2');
+    expect((data.knowledgePoint as KnowledgePoint).id).toBe('old-topic-2');
   });
 });

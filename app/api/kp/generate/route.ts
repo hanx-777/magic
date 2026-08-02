@@ -2,84 +2,23 @@ import { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { requireRole } from '@/lib/auth/server';
-import { llmApiError } from '@/lib/server/llm-error-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
-import { callLLM } from '@/lib/ai/llm';
-import { extractJson } from '@/lib/ai/extract-json';
-import { zodRetryValidate } from '@/lib/ai/schema-retry';
-import { buildPrompt } from '@/lib/prompts';
-import { knowledgePointSchema, KP_ID_PATTERN } from '@/lib/kp/schema';
-import type { ExplanationBlock, TeacherNotes } from '@/lib/kp/types';
-import { knowledgePointExists } from '@/lib/kp/store';
-import { generateLectureDecks } from '@/lib/lecture/generation/pipeline';
+import { runGenerationTask } from '@/lib/generation/run-task';
+import { abortTask } from '@/lib/generation/task-abort';
+import { createGenerationTask, getGenerationTask, requestCancel } from '@/lib/generation/tasks-store';
 
 const log = createLogger('KpGenerate');
 
-function flattenExplanation(blocks: ExplanationBlock[]): string {
-  return blocks
-    .map((b) => {
-      if (b.kind === 'prose') return b.markdown;
-      if (b.kind === 'example') return `【示例：${b.title}】\n${b.markdown}`;
-      const label = b.tone === 'warning' ? '易错提醒' : b.tone === 'misconception' ? '常见误区' : '提示';
-      return `【${label}】${b.markdown}`;
-    })
-    .join('\n\n');
-}
-
-function flattenMisconceptions(misconceptions: TeacherNotes['misconceptions']): string {
-  return misconceptions
-    .map((m, i) => `${i + 1}. 误区：${m.statement}\n   为什么错：${m.whyWrong}\n   如何纠正：${m.correction}`)
-    .join('\n');
-}
-
-function flattenSuggestions(suggestions: string[]): string {
-  return suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n');
-}
-
-function slugify(input: string): string {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
 /**
- * The prompt asks the model for a kebab-case English slug translated from
- * the topic — that translation is something an LLM does well and a plain
- * regex cannot do at all for a non-ASCII (e.g. Chinese) topic. Prefer the
- * model's own id when it's valid; slugify(topic) only works for already-
- * ASCII topics and is a fallback, not the primary path.
+ * P3: task-ified. A single POST used to block the teacher's browser for the
+ * whole 2.5-5 minute, 3-5-real-LLM-call pipeline with no progress, no
+ * refresh-survival, and no cancel — see DELIVERY.md known gap 4. POST now
+ * creates a row (lib/generation/tasks-store.ts) and returns a `taskId`
+ * immediately; the pipeline (lib/generation/run-task.ts) runs detached from
+ * this request — this is a single persistent Node process, not serverless,
+ * so an un-awaited promise keeps running after the response is sent. GET
+ * polls the row; DELETE cancels it.
  */
-function resolveId(topic: string, modelProposedId: unknown): string {
-  if (typeof modelProposedId === 'string' && KP_ID_PATTERN.test(modelProposedId)) {
-    return modelProposedId;
-  }
-  const fromTopic = slugify(topic);
-  if (KP_ID_PATTERN.test(fromTopic)) return fromTopic;
-  return `kp-${Date.now()}`;
-}
-
-/**
- * The model or slugify(topic) can each legitimately produce the same id
- * twice — the teacher regenerating the same topic, or two different topics
- * translating to the same slug. /api/kp/publish now does a real INSERT for
- * new content (see createKnowledgePoint), so an unresolved collision would
- * surface as a 409 the teacher can't fix mid-edit; disambiguating here,
- * before a single LLM token is spent on the rest of the pipeline, is cheaper
- * and gives the teacher a chance to notice and rename before publishing.
- */
-async function resolveFreeId(baseId: string): Promise<{ id: string; renamed: boolean }> {
-  if (!(await knowledgePointExists(baseId))) return { id: baseId, renamed: false };
-  for (let n = 2; n <= 20; n++) {
-    const candidate = `${baseId}-${n}`;
-    if (KP_ID_PATTERN.test(candidate) && !(await knowledgePointExists(candidate))) {
-      return { id: candidate, renamed: true };
-    }
-  }
-  return { id: `${baseId}-${Date.now()}`, renamed: true };
-}
-
 export async function POST(req: NextRequest) {
   // Second line of defence behind the middleware's prefix gate. These two
   // routes are the ones that spend real money and overwrite published
@@ -100,6 +39,10 @@ export async function POST(req: NextRequest) {
       return apiError('MISSING_REQUIRED_FIELD', 400, 'topic is required');
     }
 
+    // Resolved here, inside the request that still has the real headers
+    // (x-model/x-api-key/x-provider-type) — the background task receives
+    // the already-resolved model, not the request, so it can't re-derive
+    // this after the response has been sent.
     let languageModel;
     try {
       const resolved = await resolveModelFromRequest(req, body, 'kp-author');
@@ -108,113 +51,50 @@ export async function POST(req: NextRequest) {
       return apiError('INVALID_REQUEST', 401, error instanceof Error ? error.message : String(error));
     }
 
-    const prompt = buildPrompt('kp-author', { topic, module, difficultyHint });
-    if (!prompt) {
-      return apiError('INTERNAL_ERROR', 500, 'Failed to load the kp-author prompt template');
-    }
+    const task = createGenerationTask({ topic, module, difficultyHint });
 
-    const { text } = await callLLM(
-      {
-        model: languageModel,
-        system: prompt.system,
-        prompt: prompt.user,
-        // A full knowledge point (explanation + diagram + concept check +
-        // exercise + teacher notes) is a lot of structured output. Generous
-        // on purpose: for mandatory-thinking models (e.g. Kimi K3, which
-        // cannot disable thinking) reasoning tokens count against this same
-        // budget, and a too-small limit truncates before any JSON is ever
-        // emitted, producing an empty response.
-        maxOutputTokens: 16000,
-      },
-      'kp-author',
-      {
-        retries: 1,
-        // Mirrors the schemaVersion/status/id forcing done below on the real
-        // parse — studentLecture/teacherLecture aren't part of kp-author's
-        // own output (they default to empty decks in the schema; a later
-        // pipeline stage fills them in) and a malformed id isn't worth a
-        // retry, since resolveId() already falls back to slugify(topic) or a
-        // timestamp for that downstream of this check.
-        validate: zodRetryValidate(knowledgePointSchema, {
-          patch: (parsed) => ({
-            ...(parsed as Record<string, unknown>),
-            schemaVersion: 1,
-            status: 'draft',
-            id: 'retry-placeholder',
-          }),
-        }),
-      },
-      // Best-effort disable — honored by toggleable models; on
-      // non-toggleable ones (Kimi K3) the provider still applies it as a
-      // budget hint rather than a true off-switch, which is why the output
-      // budget above is generous rather than relying on this alone.
-      { mode: 'disabled', enabled: false },
+    // Deliberately not awaited — see the module doc comment. A throw inside
+    // here is still caught internally by runGenerationTask itself (it writes
+    // failGenerationTask before returning), so this is just a belt-and-
+    // braces net against a bug in the task-status bookkeeping itself.
+    void runGenerationTask({ taskId: task.id, model: languageModel, topic, module, difficultyHint }).catch(
+      (error) => log.error(`Task ${task.id} crashed outside its own error handling:`, error),
     );
 
-    let parsed: unknown;
-    try {
-      parsed = extractJson(text);
-    } catch (error) {
-      log.warn('Failed to parse kp-author JSON output', error);
-      return apiError('PARSE_FAILED', 502, 'Model did not return valid JSON', String(error));
-    }
-
-    // Force the fields that are this route's contract, not the model's
-    // choice: a fresh draft is always schemaVersion 1 and never
-    // pre-published. The id prefers the model's own translated slug (see
-    // resolveId) and only falls back to a mechanical slugify/timestamp when
-    // that's missing or invalid.
-    const parsedObj = parsed as Record<string, unknown>;
-    const baseId = resolveId(topic, parsedObj.id);
-    const { id, renamed } = await resolveFreeId(baseId);
-    const candidate = {
-      ...parsedObj,
-      schemaVersion: 1,
-      status: 'draft',
-      id,
-    };
-
-    const result = knowledgePointSchema.safeParse(candidate);
-    if (!result.success) {
-      log.warn('Generated knowledge point failed schema validation', result.error.message);
-      return apiError(
-        'PARSE_FAILED',
-        502,
-        'Generated content did not match the knowledge-point schema',
-        result.error.message,
-      );
-    }
-
-    // Second pipeline stage: turn the explanation/teacherNotes kp-author just
-    // produced into two independent lecture decks (real PPT scenes + 课堂动作
-    // scripts). Degrades to empty decks internally on failure — never blocks
-    // publishing the rest of the knowledge point.
-    const { studentLecture, teacherLecture } = await generateLectureDecks({
-      model: languageModel,
-      title: result.data.title,
-      module: result.data.module,
-      explanationText: flattenExplanation(result.data.explanation),
-      misconceptions: flattenMisconceptions(result.data.teacherNotes.misconceptions),
-      suggestions: flattenSuggestions(result.data.teacherNotes.suggestions),
-      stageId: result.data.id,
-    });
-
-    const withLecture = knowledgePointSchema.safeParse({
-      ...result.data,
-      studentLecture,
-      teacherLecture,
-    });
-    if (!withLecture.success) {
-      // Assembly bug, not a model problem (the LLM output already passed its
-      // own schema inside generateLectureDecks) — ship the knowledge point
-      // without decks rather than failing generation outright.
-      log.error('Assembled lecture decks failed schema validation, shipping without them', withLecture.error.message);
-      return apiSuccess({ knowledgePoint: result.data, idRenamed: renamed, baseId });
-    }
-
-    return apiSuccess({ knowledgePoint: withLecture.data, idRenamed: renamed, baseId });
+    return apiSuccess({ taskId: task.id });
   } catch (error) {
-    log.error('Knowledge point generation failed:', error);
-    return llmApiError(error);
+    log.error('Failed to start knowledge point generation:', error);
+    return apiError('INTERNAL_ERROR', 500, error instanceof Error ? error.message : String(error));
   }
+}
+
+export async function GET(req: NextRequest) {
+  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+
+  const taskId = req.nextUrl.searchParams.get('taskId');
+  if (!taskId) return apiError('MISSING_REQUIRED_FIELD', 400, 'taskId is required');
+
+  const task = getGenerationTask(taskId);
+  if (!task) return apiError('INVALID_REQUEST', 404, '任务不存在');
+
+  return apiSuccess({
+    status: task.status,
+    stage: task.stage,
+    partialResult: task.partialResult,
+    knowledgePoint: task.result?.knowledgePoint ?? null,
+    idRenamed: task.result?.idRenamed ?? false,
+    baseId: task.result?.baseId ?? null,
+    error: task.error,
+  });
+}
+
+export async function DELETE(req: NextRequest) {
+  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+
+  const taskId = req.nextUrl.searchParams.get('taskId');
+  if (!taskId) return apiError('MISSING_REQUIRED_FIELD', 400, 'taskId is required');
+
+  const cancelled = requestCancel(taskId);
+  if (cancelled) abortTask(taskId);
+  return apiSuccess({ cancelled });
 }
