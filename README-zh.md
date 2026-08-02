@@ -4,7 +4,7 @@
 
 [English](./README.md)
 
-想了解「这个项目到底是什么、各部分怎么串起来」，看 [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md)；想了解「哪些是复用、哪些是新写、还有哪些已知缺口」，看 [DELIVERY.md](./DELIVERY.md)。
+想了解「这个项目到底是什么、各部分怎么串起来」，看 [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md)；想了解「哪些是复用、哪些是新写、还有哪些已知缺口」，看 [DELIVERY.md](./DELIVERY.md)；想了解「相对参赛计划书还差什么、对外怎么讲」，看 [COMPETITION_ALIGNMENT.md](./COMPETITION_ALIGNMENT.md) / [COMPETITION_PITCH.md](./COMPETITION_PITCH.md)。
 
 ## 这是什么
 
