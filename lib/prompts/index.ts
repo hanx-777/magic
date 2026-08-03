@@ -9,8 +9,8 @@
  */
 
 // Types
-import type { PromptId } from './types';
-export type { PromptId, SnippetId, LoadedPrompt } from './types';
+import type { PromptId } from "./types";
+export type { PromptId, SnippetId, LoadedPrompt } from "./types";
 
 // Loader functions
 export {
@@ -20,18 +20,19 @@ export {
   interpolateVariables,
   processSnippets,
   processConditionalBlocks,
-} from './loader';
+} from "./loader";
 
 // Prompt IDs constant
 export const PROMPT_IDS = {
-  CODE_DIAGNOSE: 'code-diagnose',
-  KP_AUTHOR: 'kp-author',
-  STUDENT_LECTURE: 'student-lecture',
-  TEACHER_LECTURE: 'teacher-lecture',
-  SIMULATION_CONTENT: 'simulation-content',
-  GAME_CONTENT: 'game-content',
-  VISUALIZATION3D_CONTENT: 'visualization3d-content',
-  PROCEDURAL_SKILL_CONTENT: 'procedural-skill-content',
-  EXERCISE_EXPLAIN: 'exercise-explain',
-  EXERCISE_SOLUTION: 'exercise-solution',
+  CODE_DIAGNOSE: "code-diagnose",
+  KP_AUTHOR: "kp-author",
+  STUDENT_LECTURE: "student-lecture",
+  TEACHER_LECTURE: "teacher-lecture",
+  SIMULATION_CONTENT: "simulation-content",
+  GAME_CONTENT: "game-content",
+  VISUALIZATION3D_CONTENT: "visualization3d-content",
+  PROCEDURAL_SKILL_CONTENT: "procedural-skill-content",
+  EXERCISE_STUDIO: "exercise-studio",
+  EXERCISE_EXPLAIN: "exercise-explain",
+  EXERCISE_SOLUTION: "exercise-solution",
 } as const satisfies Record<string, PromptId>;

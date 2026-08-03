@@ -1,25 +1,32 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { CodeEditor } from './CodeEditor';
-import type { CodeConfig } from '@/lib/types/widgets';
-import { PyodideJudgeRunner, type CaseReport, type JudgeReport } from '@/lib/code-judge/runner';
-import { diagnoseFailure, type DiagnosisResult } from '@/lib/code-judge/diagnose';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { CodeEditor } from "./CodeEditor";
+import type { CodeConfig } from "@/lib/types/widgets";
+import {
+  PyodideJudgeRunner,
+  type CaseReport,
+  type JudgeReport,
+} from "@/lib/code-judge/runner";
+import {
+  diagnoseFailure,
+  type DiagnosisResult,
+} from "@/lib/code-judge/diagnose";
 
-const VERDICT_LABEL: Record<CaseReport['verdict'], string> = {
-  AC: 'Accepted',
-  WA: 'Wrong Answer',
-  RE: 'Runtime Error',
-  TLE: 'Time Limit Exceeded',
+const VERDICT_LABEL: Record<CaseReport["verdict"], string> = {
+  AC: "Accepted",
+  WA: "Wrong Answer",
+  RE: "Runtime Error",
+  TLE: "Time Limit Exceeded",
 };
 
-const VERDICT_CLASS: Record<CaseReport['verdict'], string> = {
-  AC: 'bg-emerald-600 text-white',
-  WA: 'bg-amber-600 text-white',
-  RE: 'bg-red-600 text-white',
-  TLE: 'bg-red-600 text-white',
+const VERDICT_CLASS: Record<CaseReport["verdict"], string> = {
+  AC: "bg-emerald-600 text-white",
+  WA: "bg-amber-600 text-white",
+  RE: "bg-red-600 text-white",
+  TLE: "bg-red-600 text-white",
 };
 
 export interface PyodideRunnerProps {
@@ -31,12 +38,35 @@ export interface PyodideRunnerProps {
    * refresh (or a different device) does not throw away work in progress.
    */
   initialCode?: string;
+  /** Optional controlled code value used by a parent workspace that spans multiple tools. */
+  value?: string;
+  onChange?: (code: string) => void;
+  initialReport?: JudgeReport | null;
 }
 
-export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunnerProps) {
-  const [code, setCode] = useState(initialCode ?? exercise.starterCode);
+export function PyodideRunner({
+  exercise,
+  onResult,
+  initialCode,
+  value,
+  onChange,
+  initialReport,
+}: PyodideRunnerProps) {
+  const [internalCode, setInternalCode] = useState(
+    initialCode ?? exercise.starterCode,
+  );
+  const code = value ?? internalCode;
+  const setCode = useCallback(
+    (next: string) => {
+      if (onChange) onChange(next);
+      else setInternalCode(next);
+    },
+    [onChange],
+  );
   const [running, setRunning] = useState(false);
-  const [report, setReport] = useState<JudgeReport | null>(null);
+  const [report, setReport] = useState<JudgeReport | null>(
+    initialReport ?? null,
+  );
   const [diagnosis, setDiagnosis] = useState<DiagnosisResult | null>(null);
   const [diagnosing, setDiagnosing] = useState(false);
   const [visibleHints, setVisibleHints] = useState(0);
@@ -57,7 +87,7 @@ export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunner
       setStarterDrifted(true);
     }
     prevStarterRef.current = exercise.starterCode;
-  }, [exercise.starterCode, code]);
+  }, [exercise.starterCode, code, setCode]);
 
   useEffect(() => {
     const runner = new PyodideJudgeRunner();
@@ -81,7 +111,7 @@ export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunner
       // Diagnosis is advisory and best-effort: the judge result above is
       // already rendered and authoritative, so a slow/failed diagnosis call
       // must never block or replace it — only add to it if it succeeds.
-      if (result.verdict !== 'AC') {
+      if (result.verdict !== "AC") {
         setDiagnosing(true);
         diagnoseFailure(exercise, code, result)
           .then(setDiagnosis)
@@ -113,11 +143,15 @@ export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunner
         </div>
       )}
 
-      <CodeEditor value={code} onChange={setCode} ariaLabel="Python code editor" />
+      <CodeEditor
+        value={code}
+        onChange={setCode}
+        ariaLabel="Python code editor"
+      />
 
       <div className="flex items-center gap-3">
         <Button id="kp-exercise-run" onClick={handleRun} disabled={running}>
-          {running ? 'Running…' : 'Run'}
+          {running ? "Running…" : "Run"}
         </Button>
         {report && (
           <Badge className={VERDICT_CLASS[report.verdict]}>
@@ -134,7 +168,7 @@ export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunner
         </div>
       )}
 
-      {report && report.verdict !== 'AC' && (diagnosing || diagnosis) && (
+      {report && report.verdict !== "AC" && (diagnosing || diagnosis) && (
         <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
           {diagnosing && <p className="text-muted-foreground">正在分析错因…</p>}
           {diagnosis && (
@@ -147,7 +181,9 @@ export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunner
                 <span className="font-medium">提示：</span>
                 {diagnosis.hint}
               </p>
-              <p className="text-xs text-muted-foreground">关联知识点：{diagnosis.knowledgePoint}</p>
+              <p className="text-xs text-muted-foreground">
+                关联知识点：{diagnosis.knowledgePoint}
+              </p>
             </div>
           )}
         </div>
@@ -156,7 +192,11 @@ export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunner
       {exercise.hints.length > 0 && (
         <div className="flex flex-col gap-2">
           {exercise.hints.slice(0, visibleHints).map((hint, i) => (
-            <p key={i} id={`kp-exercise-hint-${i}`} className="text-sm text-muted-foreground">
+            <p
+              key={i}
+              id={`kp-exercise-hint-${i}`}
+              className="text-sm text-muted-foreground"
+            >
               {hint}
             </p>
           ))}
@@ -177,17 +217,20 @@ export function PyodideRunner({ exercise, onResult, initialCode }: PyodideRunner
 }
 
 function CaseRow({ index, result }: { index: number; result: CaseReport }) {
-  const passed = result.verdict === 'AC';
+  const passed = result.verdict === "AC";
   return (
     <div
-      className={`rounded-lg border p-3 text-sm ${passed ? 'border-emerald-600/30 bg-emerald-600/5' : 'border-red-600/30 bg-red-600/5'}`}
+      className={`rounded-lg border p-3 text-sm ${passed ? "border-emerald-600/30 bg-emerald-600/5" : "border-red-600/30 bg-red-600/5"}`}
     >
       <div className="flex items-center justify-between">
         <span className="font-medium">
           Case {index + 1}
-          {result.isHidden ? ' (hidden)' : ''}
+          {result.isHidden ? " (hidden)" : ""}
         </span>
-        <Badge data-testid="case-verdict" className={VERDICT_CLASS[result.verdict]}>
+        <Badge
+          data-testid="case-verdict"
+          className={VERDICT_CLASS[result.verdict]}
+        >
           {result.verdict}
         </Badge>
       </div>
@@ -205,7 +248,7 @@ function CaseRow({ index, result }: { index: number; result: CaseReport }) {
           )}
           {result.errorMessage && (
             <div className="whitespace-pre-wrap text-red-600">
-              {result.errorType ? `${result.errorType}: ` : ''}
+              {result.errorType ? `${result.errorType}: ` : ""}
               {result.errorMessage}
             </div>
           )}

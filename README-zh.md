@@ -2,9 +2,23 @@
 
 数据结构与算法课程的可验证编程学习平台——每一次提交都被真实执行验证，每一次报错都被诊断到具体知识点。
 
-[English](./README.md)
+本项目文档先只维护中文版。根目录 [README.md](./README.md) 只是中文文档入口，避免中英文说明长期不同步。
 
 想了解「这个项目到底是什么、各部分怎么串起来」，看 [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md)；想了解「哪些是复用、哪些是新写、还有哪些已知缺口」，看 [DELIVERY.md](./DELIVERY.md)；想了解「相对参赛计划书还差什么、对外怎么讲」，看 [COMPETITION_ALIGNMENT.md](./COMPETITION_ALIGNMENT.md) / [COMPETITION_PITCH.md](./COMPETITION_PITCH.md)。
+
+## 产品截图导览
+
+先看一眼产品主流程，再往下读配置和架构会更容易对上号。
+
+| 入口与学生学习 | 互动讲解与代码运行 |
+|---|---|
+| ![身份入口与记住登录](./docs/assets/screenshots/00-enter.png)<br>身份入口支持学生/教师切换，学生侧填写班级码、学号并可记住登录。 | ![知识点讲解与互动演示](./docs/assets/screenshots/02-knowledge-lecture.png)<br>知识点页把讲解演示、可视化流程、概念检查和编程练习放在同一个学习工作台。 |
+| ![学生端知识点首页](./docs/assets/screenshots/01-learn-home.png)<br>学生首页展示已发布知识点，也能提交“我想学”的点播请求。 | ![Python 代码运行与用例反馈](./docs/assets/screenshots/03-code-runner.png)<br>内置编程练习在浏览器 Pyodide 中运行，给出用例级反馈，适合即时练习与调试。 |
+
+| 自带题目入口 | 教师备课与学情 |
+|---|---|
+| ![学生自带题目讲解入口](./docs/assets/screenshots/04-exercise-ask.png)<br>学生可以贴题面、上传截图、补充已有思路或已有代码，让 Agent 编排讲解流程。 | ![教师端知识点生成入口](./docs/assets/screenshots/05-teach-generate.png)<br>教师输入知识点后生成讲解结构、示例、常见误区和编程练习草稿。 |
+| ![教师端班级学情](./docs/assets/screenshots/06-teach-class.png)<br>教师端按知识点查看进入、讲解、概念检查和练习进展。 | ![学生自带题目的教师洞察](./docs/assets/screenshots/07-teach-questions.png)<br>学生自带题目会进入教师洞察页，用于观察班级困惑和点播需求。 |
 
 ## 这是什么
 
@@ -42,6 +56,14 @@ pnpm dev
 
 打开 `http://localhost:3000`，进入"学生端：知识点学习"或"教师端：备课助手"。
 
+## 首次体验路线
+
+1. 访问 `/enter`，用教师码或班级码进入。学生入口需要班级码、学号和可选姓名，勾选“记住登录”后会保留 30 天会话。
+2. 进入 `/learn`，点一个知识点卡片开始学习；如果暂时没有想学的内容，可以在首页底部提交“我想学”的点播请求。
+3. 在 `/learn/[kpId]` 里依次体验讲解演示、可视化流程、概念检查和编程练习；代码练习会在本地 Pyodide 中运行并展示用例反馈。
+4. 进入 `/learn/ask`，贴入自己卡住的题目，必要时上传截图、补充已有思路或已有代码，Agent 会按题型编排讲解、演算、动画或代码运行步骤。
+5. 教师进入 `/teach` 生成并发布知识点，再到 `/teach/class` 查看班级学情，到 `/teach/class/questions` 查看学生自带题目的提问流和困惑方向。
+
 ## 身份与班级
 
 系统有两种角色，用两个不同的进入码区分（见 `middleware.ts`、`lib/auth/session.ts`）：
@@ -64,21 +86,121 @@ pnpm dev
 
 学生不再只能学老师预先发布的内容：
 
-- **习题讲解**（`/learn/ask`）：学生把自己卡住的题（作业、考题）贴进来。**第一层**给题意复述、考点、思路、分步做法与自检问题，**不给最终答案**；想不出来时可以单独点一次「看完整解答」拿到完整过程。两层是服务端强制的，不是前端折叠。每条提问都会保存，学生能回看，老师也能看到。
+- **习题讲解**（`/learn/ask`）：学生把自己卡住的计算机学科题目贴进来，也可以上传截图、补充已有思路或已有代码。Agent 会先识别题型和缺失条件，再从题意拆解、概念检查、公式演算、算法状态动画、Python 代码跟踪、Python 运行、分层提示、结果验证和学习回顾中动态编排步骤。首轮讲解不直接给完整答案；完整答案通过独立请求获取，并会记录在学习事件里。
 - **知识点点播**（`/learn` 页内）：学生提交「我想学 X」，同一话题会自动合并成一行并累计人数（一人一票），老师在 `/teach/requests` 按想学人数排序处理，点「生成并发布」即预填走现有生成流程，发布后该条自动标记为已发布，学生端出现「去学习」。
 
 两个功能在**一个知识点都没有**时就能用——那正是新班级开课时的状态。
 
 ### 两点必须说清楚
 
-- **AI 讲解可能出错。** 自带的题没有判题器可以验证（内置编程练习有）。讲解会显示把握程度，低把握时会提示务必和老师或标准答案核对。
-- **「看完整解答」是被记录的。** 教师端 `/teach/class/questions` 会显示「只看讲解 N · 看了完整解答 M」以及按人统计。这不是技术封锁——封锁只会把行为赶到老师完全看不见的聊天机器人里——而是让它可见。想彻底关闭这一层，设 `EXPLAIN_ALLOW_SOLUTION=false`。
+- **AI 讲解可能出错。** 自带题目的浏览器代码运行和公开用例反馈只代表本地验证结果，不是可信服务端判题，也不用于正式评分。低把握内容仍应和老师或标准答案核对。
+- **提示、运行和答案揭示会被记录。** 教师端 `/teach/class/questions` 不再把客户端通过说成“独立解出”，而是用于观察答案前本地通过、流程完成、提示使用和常见卡点。这不是技术封锁——封锁只会把行为赶到老师完全看不见的聊天机器人里——而是让学习过程可见。想彻底关闭完整答案这一层，设 `EXPLAIN_ALLOW_SOLUTION=false`。
 
 ## 学情
 
 学生的每一次概念检查作答和每一次代码提交都会入库（`data/magic.db`），刷新、换设备、关掉浏览器都不会丢；重新进入知识点页面会回填上次的作答与代码。提交失败时会先存在本地并显示「未同步」角标，网络恢复后自动重试。
 
-教师端 `/teach/class` 能看到：每个知识点的进入人数/看过讲解/概念检查均分/练习通过人数；点进某个知识点还能看到**按题的正确率与每个选项的选择分布**（直接指向下一节课要重讲什么）、**含未开始学生在内**的全员名单、以及按时间倒序的代码提交流（可展开看代码）。右上角可导出 CSV。
+教师端 `/teach/class` 能看到：每个知识点的进入人数/看过讲解/概念检查均分/练习通过人数；点进某个知识点还能看到**按题的正确率与每个选项的选择分布**（直接指向下一节课要重讲什么）、**含未开始学生在内**的全员名单、以及按时间倒序的代码提交流（可展开看代码）。右上角可导出 CSV。自带题目洞察页则关注答案前本地通过率、流程完成率、平均提示层数、完整答案查看率、常见错误类型和高频困难知识点。
+
+## 换设备与迁移
+
+迁移时要分清三类东西：
+
+| 内容 | 是否进 Git | 迁移方式 |
+|---|---:|---|
+| 项目源码、文档截图、知识点种子 JSON | 是 | `git clone` 或 `git pull` |
+| `.env.local` 里的 API Key、进入码、模型配置 | 否 | 从旧设备安全复制，或在新设备重新创建 |
+| 运行时数据：班级、学生、发布后的知识点、学习记录、自带题目、上传截图索引 | 否 | 复制 `data/` 目录，或备份/恢复 Docker volume |
+
+### 新设备从零跑起来
+
+```bash
+git clone <this-repo>
+cd <this-repo>
+corepack enable pnpm
+pnpm install
+cp .env.example .env.local
+```
+
+编辑 `.env.local`，至少填：
+
+```env
+DEEPSEEK_API_KEY=sk-...
+DEFAULT_MODEL=deepseek:deepseek-v4-pro
+TEACHER_CODE=teacher-code
+CLASS_CODE=class-code
+```
+
+然后运行：
+
+```bash
+pnpm dev
+```
+
+打开 `http://localhost:3000`。如果只是迁移代码、不迁移旧数据，到这里就够了；系统会用仓库里的 `content/knowledge-points/*.json` 作为启动种子重新建库。
+
+### 迁移本地运行数据
+
+如果要把旧设备上的班级、学情、已发布知识点、自带题目历史一起带走：
+
+1. 在旧设备停止 `pnpm dev` 或 Node 服务，避免 SQLite WAL 还在写入。
+2. 复制旧设备的 `.env.local` 到新设备同名位置。不要提交它，里面通常有 API Key 和进入码。
+3. 复制整个 `data/` 目录到新设备项目根目录。
+4. 在新设备运行 `pnpm install` 后启动 `pnpm dev`。
+
+```bash
+# 旧设备：停止服务后打包
+tar czf magic-data.tgz data .env.local
+
+# 新设备：在项目根目录解包
+tar xzf magic-data.tgz
+pnpm install
+pnpm dev
+```
+
+`data/` 里最重要的是 `magic.db`，也可能包含 `magic.db-wal`、`magic.db-shm`、`usage/` 和习题截图上传目录。为了少踩坑，迁移时复制整个 `data/`，不要只拷贝单个数据库文件。学生自带题目截图本身是临时附件，默认 30 天后清理；历史里会保留提取后的结构化题面。
+
+### 迁移 Docker 部署
+
+容器部署时运行数据在 volume 里。旧机器备份：
+
+```bash
+docker run --rm \
+  -v magic-data:/data \
+  -v "$PWD":/backup \
+  busybox tar czf /backup/magic-data.tgz -C /data .
+```
+
+新机器恢复：
+
+```bash
+docker volume create magic-data
+docker run --rm \
+  -v magic-data:/data \
+  -v "$PWD":/backup \
+  busybox sh -c "tar xzf /backup/magic-data.tgz -C /data"
+```
+
+之后用同一份镜像和同一组环境变量启动：
+
+```bash
+docker run -d -p 3000:3000 \
+  -v magic-data:/data \
+  -e DEEPSEEK_API_KEY=sk-... \
+  -e DEFAULT_MODEL=deepseek:deepseek-v4-pro \
+  -e TEACHER_CODE=teacher-code \
+  -e CLASS_CODE=class-code \
+  magic
+```
+
+### 迁移检查清单
+
+- 新设备 Node.js 版本满足 `>=20.9.0`，用 `corepack enable pnpm` 管理 pnpm。
+- 不复制 `node_modules/`、`.next/`、`packages/**/dist/`，这些由 `pnpm install` 和 `pnpm build` 重新生成。
+- 不把 `.env.local`、`data/`、API Key、真实进入码提交进 Git。
+- 如果不迁移 `data/`，旧班级、学情、已发布知识点和自动生成的会话签名密钥都会丢失；旧浏览器登录态也会失效。
+- 如果设置了 `SESSION_SECRET`，新旧设备要保持一致，才能让已有会话 Cookie 继续有效；不设置时密钥会随数据库保存，迁移 `data/` 即可。
+- 迁移后先跑 `pnpm exec tsc --noEmit`、`pnpm lint`、`pnpm test`，再跑 `pnpm build` 或启动容器。
 
 ## 部署
 

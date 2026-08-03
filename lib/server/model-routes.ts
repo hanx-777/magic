@@ -18,27 +18,37 @@
  * `resolveModel` call site.
  */
 
-import { createLogger } from '@/lib/logger';
+import { createLogger } from "@/lib/logger";
 import type {
   ThinkingConfig,
   ThinkingEffort,
   ThinkingLevel,
   ThinkingMode,
-} from '@/lib/types/provider';
+} from "@/lib/types/provider";
 
-const log = createLogger('model-routes');
+const log = createLogger("model-routes");
 
-const VALID_MODES: readonly ThinkingMode[] = ['default', 'disabled', 'enabled', 'auto'];
-const VALID_EFFORTS: readonly ThinkingEffort[] = [
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
+const VALID_MODES: readonly ThinkingMode[] = [
+  "default",
+  "disabled",
+  "enabled",
+  "auto",
 ];
-const VALID_LEVELS: readonly ThinkingLevel[] = ['minimal', 'low', 'medium', 'high'];
+const VALID_EFFORTS: readonly ThinkingEffort[] = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+const VALID_LEVELS: readonly ThinkingLevel[] = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+];
 
 /** A resolved route entry: the model string plus an optional full thinking config. */
 export interface StageRoute {
@@ -53,44 +63,54 @@ export interface StageRoute {
 
 /** Validate/sanitize a route's `thinking` object into a ThinkingConfig (drops bad fields with a warn). */
 function parseThinking(key: string, raw: unknown): ThinkingConfig | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    log.warn(`"thinking" for stage "${key}" must be an object in MODEL_ROUTES; ignored.`);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    log.warn(
+      `"thinking" for stage "${key}" must be an object in MODEL_ROUTES; ignored.`,
+    );
     return undefined;
   }
   const o = raw as Record<string, unknown>;
   const out: ThinkingConfig = {};
-  const checkEnum = <T>(field: string, val: unknown, valid: readonly T[]): T | undefined => {
+  const checkEnum = <T>(
+    field: string,
+    val: unknown,
+    valid: readonly T[],
+  ): T | undefined => {
     if (val === undefined) return undefined;
-    if (typeof val === 'string' && (valid as readonly string[]).includes(val)) return val as T;
+    if (typeof val === "string" && (valid as readonly string[]).includes(val))
+      return val as T;
     log.warn(
-      `Invalid ${field} "${String(val)}" for stage "${key}" ignored. Valid: ${valid.join(', ')}`,
+      `Invalid ${field} "${String(val)}" for stage "${key}" ignored. Valid: ${valid.join(", ")}`,
     );
     return undefined;
   };
-  const mode = checkEnum<ThinkingMode>('mode', o.mode, VALID_MODES);
+  const mode = checkEnum<ThinkingMode>("mode", o.mode, VALID_MODES);
   if (mode) out.mode = mode;
-  const effort = checkEnum<ThinkingEffort>('effort', o.effort, VALID_EFFORTS);
+  const effort = checkEnum<ThinkingEffort>("effort", o.effort, VALID_EFFORTS);
   if (effort) out.effort = effort;
-  const level = checkEnum<ThinkingLevel>('level', o.level, VALID_LEVELS);
+  const level = checkEnum<ThinkingLevel>("level", o.level, VALID_LEVELS);
   if (level) out.level = level;
   if (o.enabled !== undefined) {
-    if (typeof o.enabled === 'boolean') out.enabled = o.enabled;
+    if (typeof o.enabled === "boolean") out.enabled = o.enabled;
     else
       log.warn(
         `Invalid enabled "${String(o.enabled)}" for stage "${key}" ignored (must be boolean).`,
       );
   }
   if (o.budgetTokens !== undefined) {
-    if (typeof o.budgetTokens === 'number') out.budgetTokens = o.budgetTokens;
+    if (typeof o.budgetTokens === "number") out.budgetTokens = o.budgetTokens;
     else
       log.warn(
         `Invalid budgetTokens "${String(o.budgetTokens)}" for stage "${key}" ignored (must be number).`,
       );
   }
   if (o.excludeReasoningOutput !== undefined) {
-    if (typeof o.excludeReasoningOutput === 'boolean')
+    if (typeof o.excludeReasoningOutput === "boolean")
       out.excludeReasoningOutput = o.excludeReasoningOutput;
-    else log.warn(`Invalid excludeReasoningOutput for stage "${key}" ignored (must be boolean).`);
+    else
+      log.warn(
+        `Invalid excludeReasoningOutput for stage "${key}" ignored (must be boolean).`,
+      );
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -103,10 +123,11 @@ function parseThinking(key: string, raw: unknown): ThinkingConfig | undefined {
 // MODEL_ROUTES — the only cost lever that exists without building quotas: the
 // student-facing explain stage can be pointed at a cheap model by config alone.
 export const LLM_STAGES = [
-  'code-diagnose',
-  'kp-author',
-  'exercise-explain',
-  'exercise-solution',
+  "code-diagnose",
+  "kp-author",
+  "exercise-studio",
+  "exercise-explain",
+  "exercise-solution",
 ] as const;
 
 export type LlmStage = (typeof LLM_STAGES)[number];
@@ -116,14 +137,16 @@ let _routes: Record<string, StageRoute> | null = null;
 
 /** Parse one MODEL_ROUTES value (string model, or {model, thinking}) into a StageRoute. */
 function parseRouteValue(key: string, value: unknown): StageRoute | undefined {
-  if (typeof value === 'string') {
+  if (typeof value === "string") {
     return value.trim() ? { model: value.trim() } : undefined;
   }
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
     const obj = value as Record<string, unknown>;
-    const model = typeof obj.model === 'string' ? obj.model.trim() : '';
+    const model = typeof obj.model === "string" ? obj.model.trim() : "";
     if (!model) {
-      log.warn(`Route for stage "${key}" has no model string in MODEL_ROUTES; ignored.`);
+      log.warn(
+        `Route for stage "${key}" has no model string in MODEL_ROUTES; ignored.`,
+      );
       return undefined;
     }
     const route: StageRoute = { model };
@@ -145,11 +168,13 @@ function loadRoutes(): Record<string, StageRoute> {
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [key, value] of Object.entries(
+          parsed as Record<string, unknown>,
+        )) {
           if (!(LLM_STAGES as readonly string[]).includes(key)) {
             log.warn(
-              `Unknown stage "${key}" in MODEL_ROUTES ignored. Valid stages: ${LLM_STAGES.join(', ')}`,
+              `Unknown stage "${key}" in MODEL_ROUTES ignored. Valid stages: ${LLM_STAGES.join(", ")}`,
             );
             continue;
           }
@@ -157,10 +182,15 @@ function loadRoutes(): Record<string, StageRoute> {
           if (route) routes[key] = route;
         }
       } else {
-        log.error('MODEL_ROUTES must be a JSON object of stage -> model; ignoring.');
+        log.error(
+          "MODEL_ROUTES must be a JSON object of stage -> model; ignoring.",
+        );
       }
     } catch (err) {
-      log.error('Invalid MODEL_ROUTES JSON, ignoring (falling back to DEFAULT_MODEL).', err);
+      log.error(
+        "Invalid MODEL_ROUTES JSON, ignoring (falling back to DEFAULT_MODEL).",
+        err,
+      );
     }
   }
 

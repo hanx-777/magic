@@ -1,4 +1,4 @@
-import type DatabaseType from 'better-sqlite3';
+import type DatabaseType from "better-sqlite3";
 
 export interface Migration {
   version: number;
@@ -15,7 +15,7 @@ export interface Migration {
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
-    name: 'knowledge_points',
+    name: "knowledge_points",
     up: `
       CREATE TABLE knowledge_points (
         id          TEXT PRIMARY KEY,
@@ -43,7 +43,7 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     version: 2,
-    name: 'students_and_progress',
+    name: "students_and_progress",
     up: `
       CREATE TABLE students (
         id            TEXT PRIMARY KEY,
@@ -118,7 +118,7 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     version: 3,
-    name: 'app_secrets_soft_delete_idempotency',
+    name: "app_secrets_soft_delete_idempotency",
     up: `
       -- Server-side secrets that must never be derived from anything a user
       -- types. The session signing key used to fall back to ACCESS_CODE,
@@ -150,7 +150,7 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     version: 4,
-    name: 'explain_requests_and_topic_requests',
+    name: "explain_requests_and_topic_requests",
     up: `
       -- 习题讲解：学生自带题目的一次提问。行在调用模型之前就写入，所以
       -- 模型失败也留下「有学生问过这个」的记录 —— 这条记录本身就是教师端
@@ -226,7 +226,7 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     version: 5,
-    name: 'generation_tasks',
+    name: "generation_tasks",
     up: `
       -- Task-ifies /api/kp/generate (P3): a single request used to block
       -- for the whole 2.5-5 minute, 3-5-real-LLM-call pipeline with no way
@@ -260,6 +260,114 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_gt_status ON generation_tasks(status, updated_at DESC);
     `,
   },
+  {
+    version: 6,
+    name: "interactive_explain_studio",
+    up: `
+      CREATE TABLE explain_attachments (
+        id          TEXT PRIMARY KEY,
+        student_id  TEXT NOT NULL REFERENCES students(id),
+        file_path   TEXT NOT NULL,
+        mime_type   TEXT NOT NULL CHECK (mime_type IN ('image/jpeg','image/png','image/webp')),
+        size_bytes  INTEGER NOT NULL,
+        expires_at  INTEGER NOT NULL,
+        created_at  INTEGER NOT NULL
+      );
+      CREATE INDEX idx_ea_expiry ON explain_attachments(expires_at);
+      CREATE INDEX idx_ea_student ON explain_attachments(student_id, created_at DESC);
+
+      ALTER TABLE explain_requests ADD COLUMN mode TEXT NOT NULL DEFAULT 'legacy'
+        CHECK (mode IN ('legacy','studio'));
+      ALTER TABLE explain_requests ADD COLUMN studio_status TEXT
+        CHECK (studio_status IS NULL OR studio_status IN ('pending','analyzing','ready','failed','completed'));
+      ALTER TABLE explain_requests ADD COLUMN problem_kind TEXT
+        CHECK (problem_kind IS NULL OR problem_kind IN ('programming','algorithm','calculation','concept','mixed'));
+      ALTER TABLE explain_requests ADD COLUMN initial_code TEXT;
+      ALTER TABLE explain_requests ADD COLUMN attachment_id TEXT REFERENCES explain_attachments(id);
+      ALTER TABLE explain_requests ADD COLUMN independent_passed_at INTEGER;
+      ALTER TABLE explain_requests ADD COLUMN solution_revealed_at INTEGER;
+
+      CREATE TABLE explain_artifacts (
+        request_id  TEXT NOT NULL REFERENCES explain_requests(id),
+        kind        TEXT NOT NULL CHECK (kind IN ('intake','plan','review','solution')),
+        payload     TEXT NOT NULL,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL,
+        PRIMARY KEY (request_id, kind)
+      );
+
+      CREATE TABLE explain_events (
+        id          TEXT PRIMARY KEY,
+        request_id  TEXT NOT NULL REFERENCES explain_requests(id),
+        student_id  TEXT NOT NULL REFERENCES students(id),
+        type        TEXT NOT NULL CHECK (type IN (
+          'checkpoint_completed','hint_revealed','code_run','validation_passed',
+          'trace_completed','solution_revealed'
+        )),
+        payload     TEXT NOT NULL,
+        client_id   TEXT,
+        created_at  INTEGER NOT NULL
+      );
+      CREATE INDEX idx_ee_request ON explain_events(request_id, created_at);
+      CREATE INDEX idx_ee_student ON explain_events(student_id, created_at DESC);
+      CREATE UNIQUE INDEX idx_ee_client ON explain_events(request_id, client_id)
+        WHERE client_id IS NOT NULL;
+    `,
+  },
+  {
+    version: 7,
+    name: "explain_analysis_generations",
+    up: `
+      ALTER TABLE explain_requests ADD COLUMN analysis_generation INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE explain_requests ADD COLUMN analysis_started_at INTEGER;
+      ALTER TABLE explain_requests ADD COLUMN workspace_state TEXT;
+    `,
+  },
+  {
+    version: 8,
+    name: "explain_turn_claims",
+    up: `
+      ALTER TABLE explain_turns ADD COLUMN client_id TEXT;
+      CREATE UNIQUE INDEX idx_et_client ON explain_turns(request_id, client_id)
+        WHERE client_id IS NOT NULL;
+
+      CREATE TABLE explain_turn_claims (
+        id          TEXT PRIMARY KEY,
+        request_id  TEXT NOT NULL REFERENCES explain_requests(id),
+        kind        TEXT NOT NULL CHECK (kind IN ('solution','followup')),
+        client_id   TEXT NOT NULL,
+        created_at  INTEGER NOT NULL,
+        UNIQUE (request_id, client_id)
+      );
+      CREATE UNIQUE INDEX idx_etc_solution ON explain_turn_claims(request_id)
+        WHERE kind = 'solution';
+      CREATE INDEX idx_etc_created ON explain_turn_claims(created_at);
+    `,
+  },
+  {
+    version: 9,
+    name: "scope_explain_client_ids",
+    up: `
+      DROP INDEX idx_er_client;
+      CREATE UNIQUE INDEX idx_er_student_client
+        ON explain_requests(student_id, client_id)
+        WHERE client_id IS NOT NULL;
+    `,
+  },
+  {
+    version: 10,
+    name: "version_explain_workspace",
+    up: `
+      ALTER TABLE explain_requests ADD COLUMN workspace_revision INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
+  {
+    version: 11,
+    name: "local_studio_pass_metric",
+    up: `
+      ALTER TABLE explain_requests ADD COLUMN local_passed_at INTEGER;
+    `,
+  },
 ];
 
 /**
@@ -277,7 +385,7 @@ export function runMigrations(db: DatabaseType.Database): number {
     }
   });
 
-  const current = db.pragma('user_version', { simple: true }) as number;
+  const current = db.pragma("user_version", { simple: true }) as number;
   const pending = MIGRATIONS.filter((m) => m.version > current);
 
   for (const migration of pending) {

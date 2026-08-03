@@ -8,6 +8,14 @@
 {{myAttempt}}
 {{/if}}
 
+{{#if currentCode}}
+## 学生当前保存的代码
+
+```python
+{{currentCode}}
+```
+{{/if}}
+
 {{#if followUp}}
 ## 学生的追问
 

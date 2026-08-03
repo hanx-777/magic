@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
-import { SiteBrand } from '@/components/site-brand';
-import { GlobalControls } from '@/components/global-controls';
+import type { ReactNode } from "react";
+import { SiteBrand } from "@/components/site-brand";
+import { GlobalControls } from "@/components/global-controls";
 
 /**
  * Top bar for ordinary scrolling pages (/learn, /teach's form phases).
@@ -13,7 +13,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
     <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <SiteBrand />
-        {children}
+        {children && <div className="hidden min-w-0 sm:block">{children}</div>}
       </div>
       <GlobalControls compact />
     </header>

@@ -6,16 +6,17 @@
  * Prompt template identifier
  */
 export type PromptId =
-  | 'code-diagnose'
-  | 'kp-author'
-  | 'student-lecture'
-  | 'teacher-lecture'
-  | 'simulation-content'
-  | 'game-content'
-  | 'visualization3d-content'
-  | 'procedural-skill-content'
-  | 'exercise-explain'
-  | 'exercise-solution';
+  | "code-diagnose"
+  | "kp-author"
+  | "student-lecture"
+  | "teacher-lecture"
+  | "simulation-content"
+  | "game-content"
+  | "visualization3d-content"
+  | "procedural-skill-content"
+  | "exercise-studio"
+  | "exercise-explain"
+  | "exercise-solution";
 
 /**
  * Snippet identifier — no fixed catalog anymore (the OpenMAIC-era snippets

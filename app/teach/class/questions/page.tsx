@@ -1,15 +1,18 @@
-import Link from 'next/link';
-import { SiteHeader } from '@/components/site-header';
-import { Button } from '@/components/ui/button';
+import Link from "next/link";
+import { SiteHeader } from "@/components/site-header";
+import { Button } from "@/components/ui/button";
 import {
   listHotTopics,
   listQuestions,
   listStudentQuestionStats,
+  listStudioDifficultKnowledgePoints,
+  listStudioErrorTypes,
   questionSummary,
-} from '@/lib/explain/analytics';
-import { QuestionStream } from './client';
+  studioQuestionSummary,
+} from "@/lib/explain/analytics";
+import { QuestionStream } from "./client";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 /**
  * 学生提问流。
@@ -24,6 +27,9 @@ export default async function QuestionsPage() {
   const hot = listHotTopics(15);
   const questions = listQuestions();
   const perStudent = listStudentQuestionStats();
+  const studio = studioQuestionSummary();
+  const studioErrors = listStudioErrorTypes();
+  const difficultKps = listStudioDifficultKnowledgePoints();
 
   return (
     <>
@@ -35,7 +41,8 @@ export default async function QuestionsPage() {
           <div>
             <h1 className="text-xl font-semibold">学生提问</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              学生自己带来的题目，共 {summary.total} 条 · 最近 7 天 {summary.recent7d} 条
+              学生自己带来的题目，共 {summary.total} 条 · 最近 7 天{" "}
+              {summary.recent7d} 条
             </p>
           </div>
           <div className="flex gap-2">
@@ -59,24 +66,76 @@ export default async function QuestionsPage() {
           </div>
         )}
 
+        {studio.total > 0 && (
+          <section className="flex flex-col gap-3 border-y py-4">
+            <div>
+              <h2 className="text-sm font-semibold">交互式讲题成效</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                共 {studio.total} 次学习会话
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Metric
+                label="答案前本地通过率"
+                value={formatPercent(studio.localPassRate)}
+              />
+              <Metric
+                label="学习收尾率"
+                value={formatPercent(studio.completionRate)}
+              />
+              <Metric
+                label="查看答案率"
+                value={formatPercent(studio.solutionRevealRate)}
+              />
+              <Metric
+                label="平均提示层数"
+                value={studio.averageHintLevel.toFixed(1)}
+              />
+            </div>
+          </section>
+        )}
+
         <QuestionStream
           hot={hot}
           questions={questions}
           perStudent={perStudent}
           total={summary.total}
+          studioErrors={studioErrors}
+          difficultKps={difficultKps}
         />
       </div>
     </>
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone: 'ok' | 'warn' }) {
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="border-l-2 border-primary/40 pl-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+function formatPercent(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone: "ok" | "warn";
+}) {
   return (
     <div
       className={
-        tone === 'warn'
-          ? 'rounded-xl bg-amber-500/15 px-4 py-3'
-          : 'rounded-xl bg-emerald-600/10 px-4 py-3'
+        tone === "warn"
+          ? "rounded-xl bg-amber-500/15 px-4 py-3"
+          : "rounded-xl bg-emerald-600/10 px-4 py-3"
       }
     >
       <p className="text-xs text-muted-foreground">{label}</p>

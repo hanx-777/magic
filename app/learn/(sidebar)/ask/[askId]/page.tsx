@@ -1,13 +1,19 @@
-import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { Streamdown } from 'streamdown';
-import { SiteHeader } from '@/components/site-header';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { getSession } from '@/lib/auth/server';
-import { getExplainRequest, listTurns } from '@/lib/explain/store';
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Streamdown } from "streamdown";
+import { SiteHeader } from "@/components/site-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { getSession } from "@/lib/auth/server";
+import { getExplainRequest, listTurns } from "@/lib/explain/store";
+import {
+  getStudioSession,
+  listLearningEvents,
+  toPublicStudioSession,
+} from "@/lib/explain/studio-store";
+import { StudioWorkspace } from "@/components/explain/StudioWorkspace";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 /** A saved question, re-readable later. Own questions only. */
 export default async function AskDetailPage({
@@ -17,11 +23,35 @@ export default async function AskDetailPage({
 }) {
   const { askId } = await params;
   const session = await getSession();
+  const studio = getStudioSession(askId);
+  if (studio) {
+    if (session?.role !== "student" || studio.studentId !== session.sub)
+      notFound();
+    const events = listLearningEvents(studio.id);
+    return (
+      <>
+        <SiteHeader>
+          <span className="text-sm text-muted-foreground">交互式讲题</span>
+        </SiteHeader>
+        <StudioWorkspace
+          initialSession={toPublicStudioSession(studio, events)}
+          initialEvents={events}
+          initialTurns={listTurns(studio.id)}
+          solutionEnabled={process.env.EXPLAIN_ALLOW_SOLUTION !== "false"}
+        />
+      </>
+    );
+  }
   const record = getExplainRequest(askId);
 
   // 404 rather than 403 when it belongs to another student — never leak that
   // the id exists.
-  if (!record || session?.role !== 'student' || record.studentId !== session.sub) notFound();
+  if (
+    !record ||
+    session?.role !== "student" ||
+    record.studentId !== session.sub
+  )
+    notFound();
 
   const turns = listTurns(record.id);
 
@@ -34,9 +64,11 @@ export default async function AskDetailPage({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">
-              {new Date(record.createdAt).toLocaleString('zh-CN')}
+              {new Date(record.createdAt).toLocaleString("zh-CN")}
             </p>
-            <h1 className="mt-1 whitespace-pre-wrap text-base font-medium">{record.question}</h1>
+            <h1 className="mt-1 whitespace-pre-wrap text-base font-medium">
+              {record.question}
+            </h1>
           </div>
           <Link href="/learn/ask">
             <Button variant="outline" size="sm">
@@ -47,8 +79,12 @@ export default async function AskDetailPage({
 
         {record.myAttempt && (
           <div className="rounded-xl border p-4">
-            <p className="text-xs font-medium text-muted-foreground">我当时的思路</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm">{record.myAttempt}</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              我当时的思路
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-sm">
+              {record.myAttempt}
+            </p>
           </div>
         )}
 
@@ -61,7 +97,11 @@ export default async function AskDetailPage({
         {turns.map((t) => (
           <div key={t.id} className="flex flex-col gap-2 rounded-xl border p-5">
             <Badge variant="secondary" className="w-fit">
-              {t.kind === 'explain' ? '思路讲解' : t.kind === 'solution' ? '完整解答' : '追问'}
+              {t.kind === "explain"
+                ? "思路讲解"
+                : t.kind === "solution"
+                  ? "完整解答"
+                  : "追问"}
             </Badge>
             {t.ask && <p className="text-sm font-medium">追问：{t.ask}</p>}
             <TurnBody kind={t.kind} payload={t.payload} />
@@ -75,12 +115,14 @@ export default async function AskDetailPage({
 function TurnBody({ kind, payload }: { kind: string; payload: unknown }) {
   const p = (payload ?? {}) as Record<string, unknown>;
 
-  if (kind === 'explain') {
-    const steps = Array.isArray(p.steps) ? (p.steps as Array<{ title: string; detail: string }>) : [];
+  if (kind === "explain") {
+    const steps = Array.isArray(p.steps)
+      ? (p.steps as Array<{ title: string; detail: string }>)
+      : [];
     return (
       <div className="flex flex-col gap-2 text-sm">
-        {typeof p.restate === 'string' && <p>{p.restate}</p>}
-        {typeof p.approach === 'string' && p.approach && (
+        {typeof p.restate === "string" && <p>{p.restate}</p>}
+        {typeof p.approach === "string" && p.approach && (
           <p className="text-muted-foreground">{p.approach}</p>
         )}
         {steps.map((s, i) => (
@@ -95,12 +137,12 @@ function TurnBody({ kind, payload }: { kind: string; payload: unknown }) {
 
   return (
     <div className="flex flex-col gap-2">
-      {typeof p.solution === 'string' && (
+      {typeof p.solution === "string" && (
         <div className="kp-markdown text-sm">
           <Streamdown>{p.solution}</Streamdown>
         </div>
       )}
-      {typeof p.answer === 'string' && p.answer && (
+      {typeof p.answer === "string" && p.answer && (
         <p className="rounded-lg bg-muted px-3 py-2 text-sm">
           <span className="font-medium">最终答案：</span>
           {p.answer}

@@ -7,41 +7,57 @@
  */
 
 export interface PingPayload {
-  type: 'ping';
+  type: "ping";
 }
 
 /** Waits for Pyodide's cold load; see the worker's 'init' handler. */
 export interface InitPayload {
-  type: 'init';
+  type: "init";
 }
 
 export interface RunCasePayload {
-  type: 'run-case';
+  type: "run-case";
   studentCode: string;
   testSnippet: string;
 }
 
+export interface TraceCasePayload {
+  type: "trace-case";
+  studentCode: string;
+  testSnippet: string;
+  maxFrames: number;
+}
+
 /** The payload shapes `runner.ts` sends, before the `id` field is attached. */
-export type WorkerRequestPayload = PingPayload | InitPayload | RunCasePayload;
+export type WorkerRequestPayload =
+  | PingPayload
+  | InitPayload
+  | RunCasePayload
+  | TraceCasePayload;
 
 export type PingMessage = PingPayload & { id: number };
 export type InitMessage = InitPayload & { id: number };
 export type RunCaseMessage = RunCasePayload & { id: number };
-export type WorkerRequest = PingMessage | InitMessage | RunCaseMessage;
+export type TraceCaseMessage = TraceCasePayload & { id: number };
+export type WorkerRequest =
+  | PingMessage
+  | InitMessage
+  | RunCaseMessage
+  | TraceCaseMessage;
 
 export interface PongResponse {
   id: number;
-  type: 'pong';
+  type: "pong";
 }
 
 export interface ReadyResponse {
   id: number;
-  type: 'ready';
+  type: "ready";
 }
 
 export interface CaseResultResponse {
   id: number;
-  type: 'case-result';
+  type: "case-result";
   stdout: string;
   errorMessage: string | null;
   errorType: string | null;
@@ -49,8 +65,23 @@ export interface CaseResultResponse {
 
 export interface FatalErrorResponse {
   id: number;
-  type: 'fatal-error';
+  type: "fatal-error";
   message: string;
 }
 
-export type WorkerResponse = PongResponse | ReadyResponse | CaseResultResponse | FatalErrorResponse;
+export interface TraceResultResponse {
+  id: number;
+  type: "trace-result";
+  frames: unknown[];
+  stdout: string;
+  errorMessage: string | null;
+  errorType: string | null;
+  truncated: boolean;
+}
+
+export type WorkerResponse =
+  | PongResponse
+  | ReadyResponse
+  | CaseResultResponse
+  | TraceResultResponse
+  | FatalErrorResponse;

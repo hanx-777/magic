@@ -1,9 +1,9 @@
-import { SiteHeader } from '@/components/site-header';
-import { getSession } from '@/lib/auth/server';
-import { listStudentRequests } from '@/lib/explain/store';
-import { AskWorkspace } from './client';
+import { SiteHeader } from "@/components/site-header";
+import { getSession } from "@/lib/auth/server";
+import { listStudentRequests } from "@/lib/explain/store";
+import { AskWorkspace } from "./client";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export default async function AskPage({
   searchParams,
@@ -12,7 +12,8 @@ export default async function AskPage({
 }) {
   const { kpId } = await searchParams;
   const session = await getSession();
-  const history = session?.role === 'student' ? listStudentRequests(session.sub, 10) : [];
+  const history =
+    session?.role === "student" ? listStudentRequests(session.sub, 10) : [];
 
   return (
     <>
@@ -21,8 +22,11 @@ export default async function AskPage({
       </SiteHeader>
       <AskWorkspace
         kpId={kpId}
-        history={history.map((h) => ({ id: h.id, question: h.question, createdAt: h.createdAt }))}
-        solutionEnabled={process.env.EXPLAIN_ALLOW_SOLUTION !== 'false'}
+        history={history.map((h) => ({
+          id: h.id,
+          question: h.question,
+          createdAt: h.createdAt,
+        }))}
       />
     </>
   );
