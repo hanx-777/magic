@@ -37,6 +37,8 @@ beforeEach(async () => {
   closeDb();
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magic-gen-tasks-'));
   process.env.MAGIC_DB_PATH = path.join(tmpDir, 'test.db');
+  process.env.MAGIC_CONTENT_DIR = path.join(tmpDir, 'content');
+  fs.mkdirSync(process.env.MAGIC_CONTENT_DIR);
 });
 
 afterEach(async () => {
@@ -44,6 +46,7 @@ afterEach(async () => {
   closeDb();
   fs.rmSync(tmpDir, { recursive: true, force: true });
   delete process.env.MAGIC_DB_PATH;
+  delete process.env.MAGIC_CONTENT_DIR;
 });
 
 describe('generation tasks store', () => {
@@ -52,6 +55,69 @@ describe('generation tasks store', () => {
     const task = store.createGenerationTask({ topic: '两个栈实现队列' });
     expect(task).toMatchObject({ status: 'pending', stage: 'kp-author', topic: '两个栈实现队列' });
     expect(store.getGenerationTask(task.id)).toMatchObject({ status: 'pending' });
+  });
+
+  it('lists recent generation tasks newest first', async () => {
+    const store = await import('@/lib/generation/tasks-store');
+    const older = store.createGenerationTask({ topic: '旧任务' });
+    const newer = store.createGenerationTask({ topic: '新任务' });
+
+    expect(store.listRecentGenerationTasks(2).map((task) => task.id)).toEqual([
+      newer.id,
+      older.id,
+    ]);
+  });
+
+  it('lists only actionable dashboard tasks after filtering terminal noise', async () => {
+    const store = await import('@/lib/generation/tasks-store');
+    const kpStore = await import('@/lib/kp/store');
+
+    const cancelled = store.createGenerationTask({ topic: '已取消' });
+    store.requestCancel(cancelled.id);
+
+    const persisted = store.createGenerationTask({ topic: '已落库成功' });
+    const persistedKp = makeKp('persisted-task-kp');
+    store.completeGenerationTask(persisted.id, {
+      knowledgePoint: persistedKp,
+      idRenamed: false,
+      baseId: persistedKp.id,
+    });
+    await kpStore.createKnowledgePoint(persistedKp, 'published');
+
+    const recoverable = store.createGenerationTask({ topic: '可恢复成功草稿' });
+    store.completeGenerationTask(recoverable.id, {
+      knowledgePoint: makeKp('recoverable-task-kp'),
+      idRenamed: false,
+      baseId: 'recoverable-task-kp',
+    });
+
+    const failed = store.createGenerationTask({ topic: '失败任务' });
+    store.failGenerationTask(failed.id, 'boom');
+
+    const running = store.createGenerationTask({ topic: '进行中任务' });
+    store.markRunning(running.id, 'lecture-decks');
+
+    expect(store.listDashboardGenerationTasks(5).map((task) => task.id)).toEqual([
+      running.id,
+      failed.id,
+      recoverable.id,
+    ]);
+  });
+
+  it('applies the dashboard task limit after filtering', async () => {
+    const store = await import('@/lib/generation/tasks-store');
+
+    const cancelled = Array.from({ length: 5 }, (_, index) =>
+      store.createGenerationTask({ topic: `取消噪声 ${index}` }),
+    );
+    for (const task of cancelled) store.requestCancel(task.id);
+
+    const olderFailed = store.createGenerationTask({ topic: '较早失败' });
+    store.failGenerationTask(olderFailed.id, 'boom');
+    const newerRunning = store.createGenerationTask({ topic: '较新进行中' });
+    store.markRunning(newerRunning.id, 'kp-author');
+
+    expect(store.listDashboardGenerationTasks(1).map((task) => task.id)).toEqual([newerRunning.id]);
   });
 
   it('advances stage/status through markRunning, savePartialResult, and completeGenerationTask', async () => {

@@ -21,7 +21,7 @@ import { type ProviderId } from '@/lib/ai/providers';
 import { PROVIDERS, MONO_LOGO_PROVIDERS } from '@/lib/ai/providers';
 import { cn } from '@/lib/utils';
 import { createCustomProviderSettings, getProviderTypeLabel, modelInfoFromId } from './utils';
-import { ProviderList } from './provider-list';
+import { ProviderList, selectedProviderOnSettingsOpen } from './provider-list';
 import { ProviderConfigPanel } from './provider-config-panel';
 import { GeneralSettings } from './general-settings';
 import { ModelEditDialog } from './model-edit-dialog';
@@ -55,7 +55,12 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Sync section from prop when dialog opens
       setActiveSection(initialSection);
     }
-  }, [open, initialSection]);
+    if (open) {
+      setSelectedProviderId((previous) =>
+        selectedProviderOnSettingsOpen(open, providerId, previous),
+      );
+    }
+  }, [open, initialSection, providerId]);
 
   // Model editing state
   const [editingModel, setEditingModel] = useState<EditingModel | null>(null);
@@ -454,11 +459,17 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                       size="sm"
                       className="h-7 px-2 text-destructive hover:text-destructive"
                       onClick={() => handleDeleteProvider(selectedProviderId)}
+                      aria-label="删除当前厂商"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   )}
-                <Button variant="ghost" size="icon" onClick={() => onOpenChange(false)}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => onOpenChange(false)}
+                  aria-label="关闭设置"
+                >
                   <X className="h-4 w-4" />
                 </Button>
               </div>

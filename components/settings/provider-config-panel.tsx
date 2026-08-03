@@ -259,6 +259,7 @@ export function ProviderConfigPanel({
                   onClick={() => setShowApiKey(!showApiKey)}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   disabled={!requiresApiKey}
+                  aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
                 >
                   {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -517,6 +518,7 @@ export function ProviderConfigPanel({
                       className="h-8 px-2"
                       onClick={() => onEditModel(index)}
                       title={t('settings.editModel')}
+                      aria-label={t('settings.editModel')}
                     >
                       <Settings2 className="h-3.5 w-3.5" />
                     </Button>
@@ -526,6 +528,7 @@ export function ProviderConfigPanel({
                       className="h-8 px-2 text-destructive hover:text-destructive hover:bg-destructive/10"
                       onClick={() => onDeleteModel(index)}
                       title={t('settings.deleteModel')}
+                      aria-label={t('settings.deleteModel')}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>

@@ -30,6 +30,8 @@ export default async function ClassKpPage({ params }: { params: Promise<{ kpId: 
 
   const questionById = new Map(kp.conceptCheck.map((q) => [q.id, q]));
   const started = rows.filter((r) => r.lastActiveAt).length;
+  const hasConceptCheck = kp.conceptCheck.length > 0;
+  const hasExercise = kp.exercise.testCases.length > 0;
 
   return (
     <>
@@ -37,15 +39,15 @@ export default async function ClassKpPage({ params }: { params: Promise<{ kpId: 
         <span className="truncate text-sm text-muted-foreground">学情 · {kp.title}</span>
       </SiteHeader>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6 sm:p-10">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
             <p className="text-xs text-muted-foreground">{kp.module}</p>
             <h1 className="text-xl font-semibold">{kp.title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {started} / {rows.length} 人有活动
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             <a href={`/api/class/${kpId}/export`} download>
               <Button variant="outline" size="sm">
                 导出 CSV
@@ -62,7 +64,11 @@ export default async function ClassKpPage({ params }: { params: Promise<{ kpId: 
         {/* Per-question accuracy: the number that says what to reteach. */}
         <section className="flex flex-col gap-3">
           <h2 className="text-sm font-semibold">概念检查 · 按题看</h2>
-          {breakdown.length === 0 ? (
+          {!hasConceptCheck ? (
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+              这个知识点未配置概念检查。
+            </p>
+          ) : breakdown.length === 0 ? (
             <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
               还没有学生提交概念检查。
             </p>
@@ -148,15 +154,21 @@ export default async function ClassKpPage({ params }: { params: Promise<{ kpId: 
                     <td className="px-4 py-2.5">{r.displayName}</td>
                     <td className="px-4 py-2.5">{r.lectureFinished ? '✓' : '—'}</td>
                     <td className="px-4 py-2.5 tabular-nums">
-                      {r.conceptBest == null ? '—' : `${r.conceptBest} / ${r.conceptTotal ?? '?'}`}
+                      {!hasConceptCheck
+                        ? '未配置'
+                        : r.conceptBest == null
+                          ? '未作答'
+                          : `${r.conceptBest} / ${r.conceptTotal ?? '?'}`}
                     </td>
                     <td className="px-4 py-2.5">
-                      {r.codeSolved ? (
+                      {!hasExercise ? (
+                        <span className="text-muted-foreground">未配置</span>
+                      ) : r.codeSolved ? (
                         <Badge className="bg-emerald-600 text-white">通过</Badge>
                       ) : r.submissionCount > 0 ? (
                         <Badge variant="secondary">尝试中</Badge>
                       ) : (
-                        '—'
+                        <span className="text-muted-foreground">未提交</span>
                       )}
                     </td>
                     <td className="px-4 py-2.5 tabular-nums">{r.submissionCount}</td>

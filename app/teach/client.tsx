@@ -15,6 +15,19 @@ import type { KnowledgePoint } from '@/lib/kp/types';
 
 type Phase = 'input' | 'generating' | 'preview' | 'publishing' | 'published';
 type GenerationStage = 'kp-author' | 'lecture-decks' | 'done';
+type RecentKnowledgePoint = {
+  id: string;
+  title: string;
+  status: string;
+  updatedAt: number;
+};
+type RecentTask = {
+  id: string;
+  topic: string;
+  status: string;
+  stage: GenerationStage;
+  updatedAt: number;
+};
 
 const STAGE_LABEL: Record<GenerationStage, string> = {
   'kp-author': '正在生成讲解结构…',
@@ -23,6 +36,69 @@ const STAGE_LABEL: Record<GenerationStage, string> = {
 };
 
 const POLL_INTERVAL_MS = 2000;
+
+export function initialTeachTopicValue(initialTopic?: string, draftTitle?: string): string {
+  return initialTopic ?? draftTitle ?? '';
+}
+
+interface InitialTeachWorkspaceInput {
+  initialTopic?: string;
+  initialDraft?: KnowledgePoint;
+  initialVersion?: number;
+  initialTaskId?: string;
+}
+
+export interface TeachWorkspaceState {
+  phase: Phase;
+  topic: string;
+  module: string;
+  error: string | null;
+  note: string | null;
+  draft: KnowledgePoint | null;
+  version: number | undefined;
+  genStage: GenerationStage | null;
+  taskId: string | null;
+}
+
+export function createInitialTeachWorkspaceState({
+  initialTopic,
+  initialDraft,
+  initialVersion,
+  initialTaskId,
+}: InitialTeachWorkspaceInput): TeachWorkspaceState {
+  return {
+    phase: initialDraft ? 'preview' : initialTaskId ? 'generating' : 'input',
+    topic: initialTeachTopicValue(initialTopic, initialDraft?.title),
+    module: '',
+    error: null,
+    note: null,
+    draft: initialDraft ?? null,
+    version: initialVersion,
+    genStage: initialTaskId ? 'kp-author' : null,
+    taskId: initialTaskId ?? null,
+  };
+}
+
+export function emptyTeachWorkspaceState(_previous?: Partial<TeachWorkspaceState>): TeachWorkspaceState {
+  return {
+    phase: 'input',
+    topic: '',
+    module: '',
+    error: null,
+    note: null,
+    draft: null,
+    version: undefined,
+    genStage: null,
+    taskId: null,
+  };
+}
+
+export function buildTeachTaskUrl(taskId: string, requestId?: string): string {
+  const params = new URLSearchParams();
+  if (requestId) params.set('requestId', requestId);
+  params.set('taskId', taskId);
+  return `/teach?${params.toString()}`;
+}
 
 /**
  * Teacher-side authoring workspace — a single teaching-assistant AI (no
@@ -62,6 +138,8 @@ export interface TeachWorkspaceProps {
   initialTaskId?: string;
   pendingRequestCount?: number;
   recentQuestionCount?: number;
+  recentKnowledgePoints?: RecentKnowledgePoint[];
+  recentTasks?: RecentTask[];
 }
 
 export function TeachWorkspace({
@@ -72,19 +150,27 @@ export function TeachWorkspace({
   initialTaskId,
   pendingRequestCount = 0,
   recentQuestionCount = 0,
+  recentKnowledgePoints = [],
+  recentTasks = [],
 }: TeachWorkspaceProps) {
   const router = useRouter();
-  const [phase, setPhase] = useState<Phase>(initialDraft ? 'preview' : initialTaskId ? 'generating' : 'input');
-  const [topic, setTopic] = useState(initialTopic ?? initialDraft?.title ?? '两个栈实现队列');
-  const [module, setModule] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [draft, setDraft] = useState<KnowledgePoint | null>(initialDraft ?? null);
+  const initialState = createInitialTeachWorkspaceState({
+    initialTopic,
+    initialDraft,
+    initialVersion,
+    initialTaskId,
+  });
+  const [phase, setPhase] = useState<Phase>(initialState.phase);
+  const [topic, setTopic] = useState(initialState.topic);
+  const [module, setModule] = useState(initialState.module);
+  const [error, setError] = useState<string | null>(initialState.error);
+  const [note, setNote] = useState<string | null>(initialState.note);
+  const [draft, setDraft] = useState<KnowledgePoint | null>(initialState.draft);
   // undefined = this draft has never been published (createKnowledgePoint);
   // a number = re-editing that exact version (updateKnowledgePoint's lock).
-  const [version, setVersion] = useState<number | undefined>(initialVersion);
-  const [genStage, setGenStage] = useState<GenerationStage | null>(initialTaskId ? 'kp-author' : null);
-  const taskIdRef = useRef<string | null>(initialTaskId ?? null);
+  const [version, setVersion] = useState<number | undefined>(initialState.version);
+  const [genStage, setGenStage] = useState<GenerationStage | null>(initialState.genStage);
+  const taskIdRef = useRef<string | null>(initialState.taskId);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopPolling = useCallback(() => {
@@ -105,6 +191,21 @@ export function TeachWorkspace({
   const updateDraft = useCallback((recipe: (kp: KnowledgePoint) => void) => {
     setDraft((prev) => (prev ? produce(prev, recipe) : prev));
   }, []);
+
+  const resetToNewWorkspace = useCallback(() => {
+    const next = emptyTeachWorkspaceState();
+    stopPolling();
+    taskIdRef.current = next.taskId;
+    setPhase(next.phase);
+    setTopic(next.topic);
+    setModule(next.module);
+    setError(next.error);
+    setNote(next.note);
+    setDraft(next.draft);
+    setVersion(next.version);
+    setGenStage(next.genStage);
+    router.replace('/teach', { scroll: false });
+  }, [router, stopPolling]);
 
   // Client-side gate before publish is even attempted — catches e.g. a field
   // emptied out mid-edit with instant feedback instead of a round trip to
@@ -155,7 +256,6 @@ export function TeachWorkspace({
             );
             setError('生成似乎已经中断（超过 10 分钟没有进展），已自动取消，可以重新生成。');
             setPhase('input');
-            router.replace('/teach', { scroll: false });
             return;
           }
 
@@ -166,19 +266,16 @@ export function TeachWorkspace({
               setNote(`「${data.baseId}」这个 id 已被占用，已自动改为「${data.knowledgePoint.id}」。`);
             }
             setPhase('preview');
-            router.replace('/teach', { scroll: false });
             return;
           }
           if (data.status === 'failed') {
             setError(data.error ?? '生成失败');
             setPhase('input');
-            router.replace('/teach', { scroll: false });
             return;
           }
           if (data.status === 'cancelled') {
             setError('已取消生成');
             setPhase('input');
-            router.replace('/teach', { scroll: false });
             return;
           }
 
@@ -228,7 +325,7 @@ export function TeachWorkspace({
       // this is the actual fix for "刷新即断" (DELIVERY.md known gap 4): the
       // task keeps running server-side either way, but before this the
       // client had no way to reconnect to it.
-      router.replace(`/teach?taskId=${encodeURIComponent(data.taskId)}`, { scroll: false });
+      router.replace(buildTeachTaskUrl(data.taskId, requestId), { scroll: false });
       pollTask(data.taskId);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -243,7 +340,6 @@ export function TeachWorkspace({
     taskIdRef.current = null;
     setPhase('input');
     setError('已取消生成');
-    router.replace('/teach', { scroll: false });
     try {
       await fetch(`/api/kp/generate?taskId=${encodeURIComponent(taskId)}`, { method: 'DELETE' });
     } catch {
@@ -322,45 +418,53 @@ export function TeachWorkspace({
             </Link>
           </div>
         </SiteHeader>
-        <div className="mx-auto flex max-w-md flex-col gap-4 p-10">
-        <h1 className="text-xl font-semibold">教师备课助手</h1>
-        <p className="text-sm text-muted-foreground">
-          输入一个知识点，AI 生成讲解结构、示例、常见误区和编程练习草稿供你审阅。
-        </p>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="topic">知识点</Label>
-          <Input
-            id="topic"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            placeholder="例如：两个栈实现队列"
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="module">所属模块（可选）</Label>
-          <Input
-            id="module"
-            value={module}
-            onChange={(e) => setModule(e.target.value)}
-            placeholder="例如：栈与队列"
-          />
-        </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {phase === 'generating' ? (
-          <div className="flex flex-col gap-2">
+        <div className="mx-auto grid w-full max-w-5xl gap-6 p-6 sm:p-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+          <section className="flex flex-col gap-4">
+            <h1 className="text-xl font-semibold">教师备课助手</h1>
             <p className="text-sm text-muted-foreground">
-              {genStage ? STAGE_LABEL[genStage] : STAGE_LABEL['kp-author']}
-              （3–5 分钟，可以先去做别的，回来刷新页面进度还在）
+              输入一个知识点，AI 生成讲解结构、示例、常见误区和编程练习草稿供你审阅。
             </p>
-            <Button variant="outline" onClick={handleCancel}>
-              取消
-            </Button>
-          </div>
-        ) : (
-          <Button onClick={handleGenerate} disabled={!topic.trim()}>
-            生成讲解结构
-          </Button>
-        )}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="topic">知识点</Label>
+              <Input
+                id="topic"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="例如：两个栈实现队列"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="module">所属模块（可选）</Label>
+              <Input
+                id="module"
+                value={module}
+                onChange={(e) => setModule(e.target.value)}
+                placeholder="例如：栈与队列"
+              />
+            </div>
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            {phase === 'generating' ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {genStage ? STAGE_LABEL[genStage] : STAGE_LABEL['kp-author']}
+                  （3–5 分钟，可以先去做别的，回来刷新页面进度还在）
+                </p>
+                <Button variant="outline" onClick={handleCancel}>
+                  取消
+                </Button>
+              </div>
+            ) : (
+              <Button onClick={handleGenerate} disabled={!topic.trim()}>
+                生成讲解结构
+              </Button>
+            )}
+          </section>
+          <TeachDashboard
+            pendingRequestCount={pendingRequestCount}
+            recentQuestionCount={recentQuestionCount}
+            recentKnowledgePoints={recentKnowledgePoints}
+            recentTasks={recentTasks}
+          />
         </div>
       </>
     );
@@ -381,10 +485,7 @@ export function TeachWorkspace({
           </Link>
           <Button
             variant="outline"
-            onClick={() => {
-              setPhase('input');
-              setDraft(null);
-            }}
+            onClick={resetToNewWorkspace}
           >
             再写一个
           </Button>
@@ -413,4 +514,103 @@ export function TeachWorkspace({
       publishing={phase === 'publishing'}
     />
   );
+}
+
+function TeachDashboard({
+  pendingRequestCount,
+  recentQuestionCount,
+  recentKnowledgePoints,
+  recentTasks,
+}: {
+  pendingRequestCount: number;
+  recentQuestionCount: number;
+  recentKnowledgePoints: RecentKnowledgePoint[];
+  recentTasks: RecentTask[];
+}) {
+  return (
+    <aside className="flex flex-col gap-4">
+      <section className="grid gap-3 sm:grid-cols-2">
+        <DashboardLink href="/teach/requests" label="待处理点播" value={pendingRequestCount} />
+        <DashboardLink href="/teach/class/questions" label="近 7 天学生提问" value={recentQuestionCount} />
+      </section>
+
+      <section className="rounded-lg border p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">最近内容</h2>
+          <Link href="/teach/points" className="text-xs text-primary hover:underline">
+            查看全部
+          </Link>
+        </div>
+        <div className="mt-3 flex flex-col gap-2">
+          {recentKnowledgePoints.map((kp) => (
+            <Link
+              key={kp.id}
+              href={`/teach?editId=${encodeURIComponent(kp.id)}`}
+              className="rounded-md border px-3 py-2 text-sm transition-colors hover:bg-muted/40"
+            >
+              <span className="block truncate font-medium">{kp.title}</span>
+              <span className="text-xs text-muted-foreground">
+                {kp.status === 'published' ? '已发布' : kp.status === 'draft' ? '草稿' : '已归档'} · {fmtTime(kp.updatedAt)}
+              </span>
+            </Link>
+          ))}
+          {recentKnowledgePoints.length === 0 && (
+            <p className="rounded-md border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+              暂无知识点内容
+            </p>
+          )}
+        </div>
+      </section>
+
+      {recentTasks.length > 0 && (
+        <section className="rounded-lg border p-4">
+          <h2 className="text-sm font-semibold">最近生成任务</h2>
+          <div className="mt-3 flex flex-col gap-2">
+            {recentTasks.map((task) => (
+              <Link
+                key={task.id}
+                href={`/teach?taskId=${encodeURIComponent(task.id)}`}
+                className="rounded-md border px-3 py-2 text-sm transition-colors hover:bg-muted/40"
+              >
+                <span className="block truncate font-medium">{task.topic}</span>
+                <span className="text-xs text-muted-foreground">
+                  {taskStatusLabel(task.status)} · {STAGE_LABEL[task.stage]} · {fmtTime(task.updatedAt)}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </aside>
+  );
+}
+
+function DashboardLink({ href, label, value }: { href: string; label: string; value: number }) {
+  return (
+    <Link href={href} className="rounded-lg border p-4 transition-colors hover:bg-muted/40">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+    </Link>
+  );
+}
+
+function taskStatusLabel(status: string): string {
+  switch (status) {
+    case 'pending':
+      return '等待中';
+    case 'running':
+      return '生成中';
+    case 'succeeded':
+      return '已完成';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+    default:
+      return status;
+  }
+}
+
+function fmtTime(ts: number): string {
+  return new Date(ts).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
 }

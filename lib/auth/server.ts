@@ -1,7 +1,6 @@
 import { cookies } from 'next/headers';
 import type { NextRequest } from 'next/server';
 import { SESSION_COOKIE, authDisabled, sessionSecret, verifySession } from './session';
-import { primeSessionSecret } from './secret';
 import type { Role, SessionPayload } from './session';
 
 /**
@@ -22,24 +21,28 @@ export const OPEN_SESSION: SessionPayload = {
 };
 
 /**
- * Node-side key access. instrumentation.ts primes this at startup; priming
- * again here covers the paths that reach a handler first (tests, and any
- * runtime where the startup hook didn't run). Unlike the middleware, this
- * side can open the database, so it can always resolve a key.
+ * Node-side key access follows the same rule as middleware: gated
+ * deployments must provide SESSION_SECRET explicitly. The database-backed
+ * historical secret is still readable by `pnpm auth:secret`, but route
+ * handlers no longer mint or adopt a key at request time.
  */
-function secretForNode(): string {
-  return sessionSecret() ?? primeSessionSecret();
+function secretForNode(): string | null {
+  return sessionSecret();
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
   if (authDisabled()) return OPEN_SESSION;
+  const secret = secretForNode();
+  if (!secret) return null;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return verifySession(token, secretForNode());
+  return verifySession(token, secret);
 }
 
 export async function getSessionFromRequest(req: NextRequest): Promise<SessionPayload | null> {
   if (authDisabled()) return OPEN_SESSION;
-  return verifySession(req.cookies.get(SESSION_COOKIE)?.value, secretForNode());
+  const secret = secretForNode();
+  if (!secret) return null;
+  return verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret);
 }
 
 export async function requireRole(req: NextRequest, role: Role): Promise<SessionPayload | null> {

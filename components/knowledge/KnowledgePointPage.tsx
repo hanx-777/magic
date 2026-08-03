@@ -10,7 +10,7 @@ import { ConceptCheck } from './ConceptCheck';
 import { ModuleSwitcher, type ModuleDef } from './ModuleSwitcher';
 import { PyodideRunner } from '@/components/code-judge/PyodideRunner';
 import { ExerciseEditPanel } from '@/components/code-judge/ExerciseEditPanel';
-import { AskModule } from './AskModule';
+import { AskModuleCard } from './AskModule';
 import { LecturePlayer } from '@/components/lecture/LecturePlayer';
 import { useKpProgress } from '@/lib/progress/use-kp-progress';
 import { reportProgress } from '@/lib/progress/client';
@@ -28,6 +28,14 @@ export interface KnowledgePointPageProps {
    * out their own draft never writes rows into the class's records.
    */
   trackProgress?: boolean;
+}
+
+export function knowledgePointModuleLabels(kp: KnowledgePoint): string[] {
+  return ['讲解', ...(kp.conceptCheck.length > 0 ? ['概念检查'] : []), '编程练习'];
+}
+
+export function askHrefForKnowledgePoint(kpId: string): string {
+  return `/learn/ask?kpId=${encodeURIComponent(kpId)}`;
 }
 
 /**
@@ -187,20 +195,10 @@ export function KnowledgePointPage({
               }
             />
           )}
+          {trackProgress && <AskModuleCard href={askHrefForKnowledgePoint(kp.id)} />}
         </div>
       ),
     },
-    // Gated on trackProgress: that flag already means "a real student on the
-    // real route", so the teacher's TeachPreview never gets a student ask box.
-    ...(trackProgress
-      ? [
-          {
-            id: 'ask',
-            label: '习题讲解',
-            content: () => <AskModule kpId={kp.id} />,
-          } satisfies ModuleDef,
-        ]
-      : []),
   ];
 
   return (

@@ -43,6 +43,33 @@ async function seedStudents() {
   };
 }
 
+function makeKp(overrides: Partial<import('@/lib/kp/types').KnowledgePoint> = {}): import('@/lib/kp/types').KnowledgePoint {
+  return {
+    schemaVersion: 1,
+    id: 'kp-1',
+    title: '测试知识点',
+    module: '测试模块',
+    difficulty: 1,
+    prerequisites: [],
+    status: 'published',
+    studentLecture: { scenes: [] },
+    teacherLecture: { scenes: [] },
+    explanation: [{ kind: 'prose', id: 'intro', markdown: '测试讲解' }],
+    conceptCheck: [],
+    exercise: {
+      type: 'code',
+      language: 'python',
+      description: '',
+      starterCode: '',
+      testCases: [],
+      hints: [],
+      solution: '',
+    },
+    teacherNotes: { misconceptions: [], suggestions: [] },
+    ...overrides,
+  };
+}
+
 describe('roster', () => {
   it('parses 学号,姓名 lines and reports the ones it cannot split', async () => {
     const { parseRoster } = await import('@/lib/students/store');
@@ -222,6 +249,59 @@ describe('progress records', () => {
 });
 
 describe('class analytics', () => {
+  it('reports whether concept checks and exercises are configured', async () => {
+    const kpStore = await import('@/lib/kp/store');
+    const analytics = await import('@/lib/progress/analytics');
+
+    await kpStore.createKnowledgePoint(
+      makeKp({
+        conceptCheck: [
+          {
+            id: 'q1',
+            type: 'single',
+            question: '先进先出是什么？',
+            options: [
+              { value: 'A', label: '队列' },
+              { value: 'B', label: '栈' },
+            ],
+            answer: ['A'],
+          },
+        ],
+        exercise: {
+          type: 'code',
+          language: 'python',
+          description: '实现 add',
+          starterCode: 'def add(a, b):\n    pass',
+          testCases: [{ id: 't1', input: 'print(add(1, 2))', expected: '3' }],
+          hints: [],
+          solution: '',
+        },
+      }),
+      'published',
+    );
+    await kpStore.createKnowledgePoint(
+      makeKp({
+        id: 'kp-empty',
+        title: '无检查知识点',
+        exercise: {
+          type: 'code',
+          language: 'python',
+          description: '实现 add',
+          starterCode: 'def add(a, b):\n    pass',
+          testCases: [{ id: 't1', input: 'print(add(1, 2))', expected: '3' }],
+          hints: [],
+          solution: '',
+        },
+      }),
+      'published',
+    );
+
+    expect(await analytics.listKpClassSummaries()).toMatchObject([
+      { kpId: 'kp-1', hasConceptCheck: true, hasExercise: true },
+      { kpId: 'kp-empty', hasConceptCheck: false, hasExercise: true },
+    ]);
+  });
+
   it('lists every enrolled student for a knowledge point, including non-starters', async () => {
     const { a } = await seedStudents();
     const p = await import('@/lib/progress/store');

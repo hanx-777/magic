@@ -32,9 +32,9 @@ async function runCode(
   code: string,
   timeoutMs = 30000,
 ) {
-  await page.fill('textarea[aria-label="Python code editor"]', code);
+  await page.fill('textarea[aria-label="Python 代码编辑器"]', code);
   await page.click('#kp-exercise-run');
-  await expect(page.locator('#kp-exercise-run')).toHaveText('Run', { timeout: timeoutMs });
+  await expect(page.locator('#kp-exercise-run')).toHaveText('运行代码', { timeout: timeoutMs });
 }
 
 /**
@@ -83,23 +83,23 @@ test.describe('code judge — two-stack-queue', () => {
     await page.getByRole('button', { name: '编程练习', exact: true }).click();
   });
 
-  test('correct solution is Accepted on every case, including the hidden one', async ({ page }) => {
+  test('correct solution is accepted on every case, including the hidden one', async ({ page }) => {
     await runCode(page, SOLUTION);
-    await expect(exercise(page).getByText('Accepted', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('通过', { exact: false })).toBeVisible();
     // 3 visible cases + 1 hidden = 4 rows, all AC.
     await expect(caseVerdicts(page).filter({ hasText: 'AC' })).toHaveCount(4);
   });
 
-  test('unimplemented starter code is Wrong Answer, not a spurious timeout', async ({ page }) => {
+  test('unimplemented starter code is wrong answer, not a spurious timeout', async ({ page }) => {
     // Starter code is the default textarea value — just click Run.
     await page.click('#kp-exercise-run');
-    await expect(page.locator('#kp-exercise-run')).toHaveText('Run', { timeout: 30000 });
-    await expect(exercise(page).getByText('Wrong Answer', { exact: false })).toBeVisible();
+    await expect(page.locator('#kp-exercise-run')).toHaveText('运行代码', { timeout: 30000 });
+    await expect(exercise(page).getByText('答案错误', { exact: false })).toBeVisible();
   });
 
   test('a bug in one method fails only the case that exercises it', async ({ page }) => {
     await runCode(page, BUGGY_EMPTY);
-    await expect(exercise(page).getByText('Wrong Answer', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('答案错误', { exact: false })).toBeVisible();
     // basic-order, peek-does-not-remove, and the hidden interleaved case are
     // unaffected by a broken empty() — only empty-check should fail.
     await expect(caseVerdicts(page).filter({ hasText: 'AC' })).toHaveCount(3);
@@ -128,10 +128,10 @@ test.describe('code judge — two-stack-queue', () => {
     // to prove the page recovered.
     test.setTimeout(180_000);
     await runCode(page, INFINITE_LOOP, 90000);
-    await expect(exercise(page).getByText('Time Limit Exceeded', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('超时', { exact: false })).toBeVisible();
 
     // The worker was terminated and respawned — the page must still be usable.
     await runCode(page, SOLUTION);
-    await expect(exercise(page).getByText('Accepted', { exact: false })).toBeVisible();
+    await expect(exercise(page).getByText('通过', { exact: false })).toBeVisible();
   });
 });

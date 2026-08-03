@@ -7,8 +7,9 @@ import {
   SESSION_TTL_MS,
   authDisabled,
   createSession,
+  sessionSecret,
 } from "@/lib/auth/session";
-import { primeSessionSecret } from "@/lib/auth/secret";
+import { getAuthReadiness } from "@/lib/auth/readiness";
 import {
   DEFAULT_CLASS_ID,
   findStudentByNumber,
@@ -36,10 +37,21 @@ export async function POST(req: NextRequest) {
   if (authDisabled()) {
     return apiError("INVALID_REQUEST", 400, "当前部署未启用门禁，无需登录");
   }
-  // Server-side key, never one of the codes below. Resolving it here rather
-  // than reading an env var is what makes it impossible for the class code
-  // to double as the signing key.
-  const secret = primeSessionSecret();
+  const readiness = getAuthReadiness();
+  if (!readiness.ready) {
+    return apiError(
+      "AUTH_NOT_READY",
+      503,
+      readiness.message ?? "认证服务未就绪，请联系管理员",
+    );
+  }
+  // Server-side key, never one of the codes below. Gated deployments now
+  // require an explicit stable secret so middleware, SSR and route handlers
+  // always agree after migration or restart.
+  const secret = sessionSecret();
+  if (!secret) {
+    return apiError("AUTH_NOT_READY", 503, "认证服务未就绪，请联系管理员");
+  }
 
   let body: {
     code?: string;

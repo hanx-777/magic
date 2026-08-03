@@ -71,14 +71,13 @@ async function sign(data: string, secret: string): Promise<string> {
  *
  * It is deliberately NOT derived from any code a user types. It used to fall
  * back to `ACCESS_CODE`, which is also the class code students are given —
- * so a student could sign themselves a teacher cookie. The key is now either
- * `SESSION_SECRET` (supplied out of band) or a random value generated and
- * stored server-side on first start; `lib/auth/secret.ts` owns that, and
- * publishes it into `process.env.SESSION_SECRET` at startup so this function
- * works identically in Edge and Node.
+ * so a student could sign themselves a teacher cookie. Gated deployments now
+ * require `SESSION_SECRET` to be supplied out of band; historical database
+ * keys are exported with `pnpm auth:secret` during migration, not adopted at
+ * request time.
  *
- * Returns null only if the process has not been primed yet, which callers
- * must treat as "cannot verify", never as "allow".
+ * Returns null when the deployment is not ready to verify gated sessions,
+ * which callers must treat as "cannot verify", never as "allow".
  */
 export function sessionSecret(): string | null {
   return process.env.SESSION_SECRET?.trim() || null;

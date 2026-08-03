@@ -32,6 +32,9 @@ export interface QuestionRow {
     totalCases?: number;
   } | null;
   finalAnswer: string | null;
+  checkpointAnswers: Record<string, string>;
+  highestHintLevel: number;
+  completionStatus: string | null;
 }
 
 function parseObject(raw: string | null): Record<string, unknown> | null {
@@ -55,6 +58,7 @@ export function listQuestions(limit = 200): QuestionRow[] {
               r.attachment_id AS attachmentId,
               r.status, r.off_topic AS offTopic, r.created_at AS createdAt,
               r.mode, r.studio_status AS studioStatus,
+              r.workspace_state AS workspace_state,
               (r.local_passed_at IS NOT NULL) AS localPassed,
               EXISTS (SELECT 1 FROM explain_turns t
                        WHERE t.request_id = r.id AND t.kind = 'solution') AS revealed,
@@ -62,6 +66,9 @@ export function listQuestions(limit = 200): QuestionRow[] {
               (SELECT e.payload FROM explain_events e
                 WHERE e.request_id = r.id AND e.type = 'code_run'
                 ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS latestRunPayload,
+              (SELECT MAX(CAST(json_extract(e2.payload, '$.level') AS INTEGER))
+                 FROM explain_events e2
+                WHERE e2.request_id = r.id AND e2.type = 'hint_revealed') AS highestHintLevel,
               (SELECT t3.payload FROM explain_turns t3
                 WHERE t3.request_id = r.id AND t3.kind = 'solution'
                 ORDER BY t3.turn_no DESC LIMIT 1) AS solutionPayload
@@ -78,20 +85,41 @@ export function listQuestions(limit = 200): QuestionRow[] {
       | "localPassed"
       | "latestRun"
       | "finalAnswer"
+      | "checkpointAnswers"
+      | "highestHintLevel"
+      | "completionStatus"
     > & {
       offTopic: number;
       revealed: number;
       localPassed: number;
       latestRunPayload: string | null;
       solutionPayload: string | null;
+      workspace_state: string | null;
+      highestHintLevel: number | null;
     }
   >;
   return rows.map((row) => {
     const latestRunPayload = parseObject(row.latestRunPayload);
     const solutionPayload = parseObject(row.solutionPayload);
+    const workspaceState = parseObject(row.workspace_state);
+    const answers =
+      workspaceState &&
+      workspaceState.answers &&
+      typeof workspaceState.answers === "object" &&
+      !Array.isArray(workspaceState.answers)
+        ? Object.fromEntries(
+            Object.entries(workspaceState.answers).filter(
+              (entry): entry is [string, string] =>
+                typeof entry[0] === "string" &&
+                typeof entry[1] === "string" &&
+                entry[1].trim().length > 0,
+            ),
+          )
+        : {};
     const {
       latestRunPayload: _latest,
       solutionPayload: _solution,
+      workspace_state: _workspaceState,
       ...rest
     } = row;
     return {
@@ -123,6 +151,10 @@ export function listQuestions(limit = 200): QuestionRow[] {
         solutionPayload && typeof solutionPayload.answer === "string"
           ? solutionPayload.answer
           : null,
+      checkpointAnswers: answers,
+      highestHintLevel:
+        typeof row.highestHintLevel === "number" ? row.highestHintLevel : 0,
+      completionStatus: row.studioStatus,
     };
   });
 }

@@ -16,6 +16,7 @@
     "check:package-versions": "node scripts/check-package-version-bumps.mjs",
     "check": "prettier . --check",
     "format": "prettier . --write",
+    "auth:secret": "tsx scripts/auth-secret.ts",
     "test": "vitest run",
     "test:package-tarballs": "node scripts/smoke-test-package-tarballs.mjs",
     "test:e2e": "playwright test",

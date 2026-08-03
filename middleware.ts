@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE, authDisabled, sessionSecret, verifySession } from '@/lib/auth/session';
+import { getAuthReadiness } from '@/lib/auth/readiness';
 
 /**
  * Role-aware gate.
@@ -72,12 +73,31 @@ export async function middleware(request: NextRequest) {
 
   if (isUnder(pathname, PUBLIC_PREFIXES)) return stripIdentityHeaders(request);
 
-  // Gated but unprimed: instrumentation.ts publishes the key at startup, so
-  // this means something is wrong. Fail closed rather than open.
+  const readiness = getAuthReadiness();
+  if (!readiness.ready) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json(
+        {
+          success: false,
+          errorCode: readiness.errorCode,
+          error: readiness.message ?? '认证服务未就绪',
+        },
+        { status: 503 },
+      );
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = '/enter';
+    url.search = '';
+    return NextResponse.redirect(url);
+  }
+
+  // Gated but missing a secret: fail closed rather than open. This should
+  // only be reachable if the readiness check and environment diverge during
+  // startup.
   const secret = sessionSecret();
   if (!secret) {
     return NextResponse.json(
-      { success: false, errorCode: 'INTERNAL_ERROR', error: '服务未就绪' },
+      { success: false, errorCode: 'AUTH_NOT_READY', error: '认证服务未就绪' },
       { status: 503 },
     );
   }

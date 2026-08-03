@@ -12,9 +12,10 @@ import { getDb } from '@/lib/db';
  * every student's records.
  *
  * The rule now is absolute: **the signing key is never anything a user
- * types.** It is either supplied out of band (SESSION_SECRET) or generated
- * on first start and kept server-side in the database, where a student has
- * no path to read it.
+ * types.** Gated deployments must supply SESSION_SECRET out of band. The
+ * database-backed key support below remains for migration: `pnpm auth:secret`
+ * can export the historical key so moved deployments do not invalidate every
+ * existing browser session.
  *
  * Persisting rather than generating per boot matters: an in-memory key would
  * silently sign everyone out on every restart and, worse, would differ
@@ -23,7 +24,7 @@ import { getDb } from '@/lib/db';
 
 const SECRET_NAME = 'session_secret';
 
-/** Node-side resolution. Reads (or creates) the stored secret; needs the DB. */
+/** Historical Node-side resolution. Runtime auth now reads SESSION_SECRET directly. */
 export function resolveSessionSecret(): string {
   const fromEnv = process.env.SESSION_SECRET?.trim();
   if (fromEnv) return fromEnv;
@@ -48,15 +49,26 @@ export function resolveSessionSecret(): string {
   return stored.value;
 }
 
-/**
- * Publishes the secret into the process environment so the Edge middleware —
- * which cannot open SQLite — can verify sessions with the same key. Both run
- * in this single Node process, which is exactly why the deployment model is
- * one long-lived container (see Dockerfile).
- *
- * Called from instrumentation.ts at startup so the key is in place before
- * the first request, and defensively from the Node-side session helpers.
- */
+export function ensureStoredSessionSecretForMigration(): string {
+  const db = getDb();
+  const row = db.prepare('SELECT value FROM app_secrets WHERE name = ?').get(SECRET_NAME) as
+    | { value: string }
+    | undefined;
+  if (row?.value) return row.value;
+
+  const generated = randomBytes(32).toString('hex');
+  db.prepare('INSERT OR IGNORE INTO app_secrets (name, value, created_at) VALUES (?, ?, ?)').run(
+    SECRET_NAME,
+    generated,
+    Date.now(),
+  );
+  const stored = db.prepare('SELECT value FROM app_secrets WHERE name = ?').get(SECRET_NAME) as {
+    value: string;
+  };
+  return stored.value;
+}
+
+/** Test/migration compatibility only. Do not call from request-time auth. */
 export function primeSessionSecret(): string {
   const secret = resolveSessionSecret();
   process.env.SESSION_SECRET = secret;

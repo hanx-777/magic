@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Box, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -9,6 +11,31 @@ import { MONO_LOGO_PROVIDERS } from '@/lib/ai/providers';
 
 interface ProviderWithServerInfo extends ProviderConfig {
   isServerConfigured?: boolean;
+}
+
+type SearchableProvider = { id: string; name: string; type: string };
+
+export function filterProvidersForSettings<T extends SearchableProvider>(
+  providers: T[],
+  query: string,
+): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return providers;
+  return providers.filter((provider) => {
+    return (
+      provider.name.toLowerCase().includes(q) ||
+      provider.id.toLowerCase().includes(q) ||
+      provider.type.toLowerCase().includes(q)
+    );
+  });
+}
+
+export function selectedProviderOnSettingsOpen(
+  open: boolean,
+  currentProviderId: ProviderId,
+  previousSelectedProviderId: ProviderId,
+): ProviderId {
+  return open ? currentProviderId : previousSelectedProviderId;
 }
 
 interface ProviderListProps {
@@ -27,6 +54,7 @@ export function ProviderList({
   width,
 }: ProviderListProps) {
   const { t } = useI18n();
+  const [query, setQuery] = useState('');
 
   // Helper function to get translated provider name
   const getProviderDisplayName = (provider: ProviderConfig) => {
@@ -38,8 +66,17 @@ export function ProviderList({
 
   return (
     <div className="flex-shrink-0 bg-background flex flex-col" style={{ width: width ?? 192 }}>
+      <div className="border-b p-3">
+        <Input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索厂商"
+          aria-label="搜索厂商"
+          className="h-8"
+        />
+      </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-        {providers.map((provider) => (
+        {filterProvidersForSettings(providers, query).map((provider) => (
           <button
             key={provider.id}
             onClick={() => onSelect(provider.id)}
@@ -75,6 +112,11 @@ export function ProviderList({
             )}
           </button>
         ))}
+        {filterProvidersForSettings(providers, query).length === 0 && (
+          <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">
+            没有匹配的厂商
+          </p>
+        )}
       </div>
 
       {/* Add Provider Button */}

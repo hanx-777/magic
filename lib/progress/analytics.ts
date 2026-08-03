@@ -11,6 +11,8 @@ export interface KpClassSummary {
   lectureCount: number;
   conceptAvg: number | null;
   conceptTotal: number | null;
+  hasConceptCheck: boolean;
+  hasExercise: boolean;
   solvedCount: number;
   lastActiveAt: number | null;
 }
@@ -31,6 +33,8 @@ export async function listKpClassSummaries(): Promise<KpClassSummary[]> {
               COALESCE(SUM(p.lecture_finished), 0)     AS lectureCount,
               AVG(p.concept_best)                      AS conceptAvg,
               MAX(p.concept_total)                     AS conceptTotal,
+              (json_array_length(json_extract(kp.doc, '$.conceptCheck')) > 0) AS hasConceptCheck,
+              (json_array_length(json_extract(kp.doc, '$.exercise.testCases')) > 0) AS hasExercise,
               COALESCE(SUM(p.code_solved), 0)          AS solvedCount,
               MAX(p.last_active_at)                    AS lastActiveAt
          FROM knowledge_points kp
@@ -39,7 +43,15 @@ export async function listKpClassSummaries(): Promise<KpClassSummary[]> {
         GROUP BY kp.id
         ORDER BY kp.id`,
     )
-    .all() as KpClassSummary[];
+    .all()
+    .map((row) => ({
+      ...(row as Omit<KpClassSummary, 'hasConceptCheck' | 'hasExercise'> & {
+        hasConceptCheck: number;
+        hasExercise: number;
+      }),
+      hasConceptCheck: !!(row as { hasConceptCheck: number }).hasConceptCheck,
+      hasExercise: !!(row as { hasExercise: number }).hasExercise,
+    })) as KpClassSummary[];
 }
 
 export interface StudentKpRow {

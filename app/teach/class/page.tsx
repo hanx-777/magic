@@ -23,14 +23,14 @@ export default async function ClassOverviewPage() {
         <span className="text-sm text-muted-foreground">学情</span>
       </SiteHeader>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6 sm:p-10">
-        <div className="flex items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <h1 className="text-xl font-semibold">班级学情</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               花名册 {students.length} 人 · 只统计已发布的知识点
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             <Link href="/teach/class/questions">
               <Button variant="outline" size="sm">
                 学生提问
@@ -91,17 +91,21 @@ export default async function ClassOverviewPage() {
                     </td>
                     <td className="px-4 py-2.5 tabular-nums">{s.lectureCount}</td>
                     <td className="px-4 py-2.5 tabular-nums">
-                      {s.conceptAvg == null ? (
-                        <span className="text-muted-foreground">—</span>
+                      {!s.hasConceptCheck ? (
+                        <span className="text-muted-foreground">未配置</span>
+                      ) : s.conceptAvg == null ? (
+                        <span className="text-muted-foreground">未作答</span>
                       ) : (
                         `${s.conceptAvg.toFixed(1)} / ${s.conceptTotal ?? '?'}`
                       )}
                     </td>
                     <td className="px-4 py-2.5">
-                      {s.solvedCount > 0 ? (
+                      {!s.hasExercise ? (
+                        <span className="text-muted-foreground">未配置</span>
+                      ) : s.solvedCount > 0 ? (
                         <Badge variant="secondary">{s.solvedCount} 人</Badge>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground">未提交</span>
                       )}
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">{fmtTime(s.lastActiveAt)}</td>

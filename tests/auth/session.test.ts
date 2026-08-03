@@ -128,6 +128,17 @@ describe('secret resolution (C1 regression)', () => {
     process.env.SESSION_SECRET = 'explicit';
     expect(resolveSessionSecret()).toBe('explicit');
   });
+
+  it('can export or create a stable stored secret for migration', async () => {
+    const { ensureStoredSessionSecretForMigration } = await import('@/lib/auth/secret');
+
+    const first = ensureStoredSessionSecretForMigration();
+    expect(first).toHaveLength(64);
+    expect(ensureStoredSessionSecretForMigration()).toBe(first);
+
+    process.env.SESSION_SECRET = 'explicit-env';
+    expect(ensureStoredSessionSecretForMigration()).toBe(first);
+  });
 });
 
 describe('gating vs signing (C2 regression)', () => {
@@ -154,5 +165,40 @@ describe('gating vs signing (C2 regression)', () => {
     // sessionSecret() reads only the primed env var; the class code must
     // never leak into it.
     expect(sessionSecret()).toBeNull();
+  });
+});
+
+describe('auth readiness', () => {
+  it('is ready for ungated local development without a session secret', async () => {
+    const { getAuthReadiness } = await import('@/lib/auth/readiness');
+
+    expect(getAuthReadiness()).toMatchObject({
+      gated: false,
+      ready: true,
+      errorCode: null,
+    });
+  });
+
+  it('requires SESSION_SECRET when any entry code is configured', async () => {
+    process.env.CLASS_CODE = 'class-demo';
+    const { getAuthReadiness } = await import('@/lib/auth/readiness');
+
+    expect(getAuthReadiness()).toMatchObject({
+      gated: true,
+      ready: false,
+      errorCode: 'AUTH_NOT_READY',
+    });
+  });
+
+  it('accepts an explicit SESSION_SECRET for gated deployments', async () => {
+    process.env.TEACHER_CODE = 'teacher-demo';
+    process.env.SESSION_SECRET = 'stable-secret';
+    const { getAuthReadiness } = await import('@/lib/auth/readiness');
+
+    expect(getAuthReadiness()).toMatchObject({
+      gated: true,
+      ready: true,
+      errorCode: null,
+    });
   });
 });

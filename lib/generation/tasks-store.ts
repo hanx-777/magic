@@ -85,6 +85,42 @@ export function getGenerationTask(id: string): GenerationTask | null {
   return row ? toTask(row) : null;
 }
 
+export function listRecentGenerationTasks(limit = 5): GenerationTask[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM generation_tasks
+        ORDER BY updated_at DESC, rowid DESC
+        LIMIT ?`,
+    )
+    .all(limit) as Row[];
+  return rows.map(toTask);
+}
+
+export function listDashboardGenerationTasks(limit = 5): GenerationTask[] {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT * FROM generation_tasks
+        ORDER BY updated_at DESC, rowid DESC`,
+    )
+    .all() as Row[];
+  const kpExists = db.prepare(`SELECT 1 FROM knowledge_points WHERE id = ?`);
+
+  return rows
+    .map(toTask)
+    .filter((task) => {
+      if (task.status === 'pending' || task.status === 'running' || task.status === 'failed') {
+        return true;
+      }
+      if (task.status !== 'succeeded') return false;
+
+      const resultId = task.result?.knowledgePoint.id;
+      if (!resultId) return false;
+      return !kpExists.get(resultId);
+    })
+    .slice(0, limit);
+}
+
 /** Advances stage/status. Scoped to non-terminal rows so a late write from an
  * already-cancelled run can't resurrect it back to 'running'. */
 export function markRunning(id: string, stage: GenerationStage): void {

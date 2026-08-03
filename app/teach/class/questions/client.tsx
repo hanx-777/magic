@@ -62,7 +62,7 @@ export function QuestionStream({
   if (total === 0) {
     return (
       <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-        还没有学生提问。学生可以在「知识点」页的「习题讲解」里贴自己的题。
+        还没有学生提问。学生可从侧边栏的习题讲解，或知识点编程练习末尾进入。
       </p>
     );
   }
@@ -177,13 +177,13 @@ export function QuestionStream({
                 <button
                   type="button"
                   onClick={() => toggle(q.id)}
-                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-muted/40"
+                  className="flex w-full flex-wrap items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors hover:bg-muted/40 sm:gap-3"
                 >
                   <span className="font-mono text-xs text-muted-foreground">
                     {q.studentNo}
                   </span>
                   <span className="shrink-0">{q.displayName}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                  <span className="order-last min-w-0 basis-full truncate text-muted-foreground sm:order-none sm:flex-1 sm:basis-auto">
                     {q.question}
                   </span>
                   {q.offTopic && <Badge variant="secondary">疑似跑题</Badge>}
@@ -202,6 +202,9 @@ export function QuestionStream({
                   )}
                   {q.mode === "studio" && q.studioStatus === "analyzing" && (
                     <Badge variant="secondary">分析中</Badge>
+                  )}
+                  {q.mode === "studio" && q.completionStatus === "completed" && (
+                    <Badge variant="secondary">流程完成</Badge>
                   )}
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {new Date(q.createdAt).toLocaleString("zh-CN", {
@@ -237,6 +240,43 @@ export function QuestionStream({
                         </a>
                       )}
                     </section>
+                    {q.mode === "studio" && (
+                      <section className="grid gap-3 sm:grid-cols-3">
+                        <DetailStat
+                          label="流程状态"
+                          value={studioStatusLabel(q.completionStatus)}
+                        />
+                        <DetailStat
+                          label="最高提示层数"
+                          value={q.highestHintLevel > 0 ? `${q.highestHintLevel} 层` : "未使用"}
+                        />
+                        <DetailStat
+                          label="完整解答"
+                          value={q.revealed ? "已查看" : "未查看"}
+                        />
+                      </section>
+                    )}
+                    {Object.keys(q.checkpointAnswers).length > 0 && (
+                      <section>
+                        <p className="text-xs font-medium text-muted-foreground">
+                          检查点回答
+                        </p>
+                        <div className="mt-2 grid gap-2">
+                          {Object.entries(q.checkpointAnswers).map(
+                            ([stepId, answer]) => (
+                              <div key={stepId} className="rounded-md border bg-background p-3">
+                                <p className="text-xs font-medium text-muted-foreground">
+                                  {stepId}
+                                </p>
+                                <p className="mt-1 whitespace-pre-wrap text-sm">
+                                  {answer}
+                                </p>
+                              </div>
+                            ),
+                          )}
+                        </div>
+                      </section>
+                    )}
                     {q.myAttempt && (
                       <section>
                         <p className="text-xs font-medium text-muted-foreground">
@@ -294,4 +334,30 @@ export function QuestionStream({
       </section>
     </div>
   );
+}
+
+function DetailStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border bg-background p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-sm font-medium">{value}</p>
+    </div>
+  );
+}
+
+function studioStatusLabel(status: string | null): string {
+  switch (status) {
+    case "pending":
+      return "等待分析";
+    case "analyzing":
+      return "分析中";
+    case "ready":
+      return "学习中";
+    case "failed":
+      return "分析失败";
+    case "completed":
+      return "已完成";
+    default:
+      return "旧会话";
+  }
 }

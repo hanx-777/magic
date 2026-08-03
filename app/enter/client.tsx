@@ -173,7 +173,9 @@ export function EnterForm({ next }: { next?: string }) {
         </Button>
 
         <p className="text-xs text-muted-foreground">
-          学号用于区分和保存每个人的作答记录，不是防作弊机制。
+          {mode === "teacher"
+            ? "教师码用于进入备课、发布和学情管理；勾选记住登录后 30 天内无需重复输入。"
+            : "学号用于区分和保存每个人的作答记录，不是防作弊机制。"}
         </p>
       </form>
     </div>

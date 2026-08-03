@@ -49,6 +49,20 @@ async function login(body: unknown): Promise<Response> {
 }
 
 describe("/api/auth/login remember option", () => {
+  it("rejects login with AUTH_NOT_READY when entry codes exist without a session secret", async () => {
+    delete process.env.SESSION_SECRET;
+
+    const res = await login({ code: "teacher-demo" });
+    const body = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(body).toMatchObject({
+      success: false,
+      errorCode: "AUTH_NOT_READY",
+    });
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
   it("sets a persistent cookie by default", async () => {
     const res = await login({ code: "teacher-demo" });
     const cookie = res.headers.get("set-cookie") ?? "";

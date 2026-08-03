@@ -72,9 +72,9 @@ pnpm dev
 |---|---|
 | `TEACHER_CODE` | 开启 `/teach`（备课/发布）、`/teach/roster`（花名册）、`/teach/class`（学情） |
 | `CLASS_CODE` | 开启 `/learn`；学生还需输入**学号**，且该学号必须已在花名册里 |
-| `SESSION_SECRET` | 可选。签名会话 Cookie；不设时首次启动自动生成并存入数据库 |
+| `SESSION_SECRET` | 配置任一进入码时必填。签名会话 Cookie，必须跨重启和迁移保持稳定 |
 
-只设 `TEACHER_CODE` 和 `CLASS_CODE` 就够了——签名密钥会在首次启动时随机生成并存进数据库，学生无从读取。它**绝不会**由任何人输入的码派生：曾经密钥就等于班级码，任何学生都能给自己签一个教师会话。
+签名密钥**绝不能**由任何人输入的码派生：曾经密钥就等于班级码，任何学生都能给自己签一个教师会话。现在只要配置了 `TEACHER_CODE`、`CLASS_CODE` 或旧的 `ACCESS_CODE`，就必须显式设置 `SESSION_SECRET`。如果旧设备数据库里已有历史签名密钥，运行 `pnpm auth:secret` 会优先导出它；没有时会生成一个新密钥并打印可直接写入 `.env.local` 的配置行。
 
 **一个都不设 = 完全不设防**，任何能访问到地址的人都能触发 LLM 生成（每次真实花费）并覆盖知识点。此时页面顶部会常驻警示横幅，本地开发可以不设。
 
@@ -129,6 +129,13 @@ DEEPSEEK_API_KEY=sk-...
 DEFAULT_MODEL=deepseek:deepseek-v4-pro
 TEACHER_CODE=teacher-code
 CLASS_CODE=class-code
+SESSION_SECRET=<run-pnpm-auth-secret>
+```
+
+可以直接运行下面的命令生成或导出密钥：
+
+```bash
+pnpm auth:secret
 ```
 
 然后运行：
@@ -144,7 +151,7 @@ pnpm dev
 如果要把旧设备上的班级、学情、已发布知识点、自带题目历史一起带走：
 
 1. 在旧设备停止 `pnpm dev` 或 Node 服务，避免 SQLite WAL 还在写入。
-2. 复制旧设备的 `.env.local` 到新设备同名位置。不要提交它，里面通常有 API Key 和进入码。
+2. 复制旧设备的 `.env.local` 到新设备同名位置。不要提交它，里面通常有 API Key、进入码和 `SESSION_SECRET`。
 3. 复制整个 `data/` 目录到新设备项目根目录。
 4. 在新设备运行 `pnpm install` 后启动 `pnpm dev`。
 
@@ -190,6 +197,7 @@ docker run -d -p 3000:3000 \
   -e DEFAULT_MODEL=deepseek:deepseek-v4-pro \
   -e TEACHER_CODE=teacher-code \
   -e CLASS_CODE=class-code \
+  -e SESSION_SECRET=... \
   magic
 ```
 
@@ -198,8 +206,8 @@ docker run -d -p 3000:3000 \
 - 新设备 Node.js 版本满足 `>=20.9.0`，用 `corepack enable pnpm` 管理 pnpm。
 - 不复制 `node_modules/`、`.next/`、`packages/**/dist/`，这些由 `pnpm install` 和 `pnpm build` 重新生成。
 - 不把 `.env.local`、`data/`、API Key、真实进入码提交进 Git。
-- 如果不迁移 `data/`，旧班级、学情、已发布知识点和自动生成的会话签名密钥都会丢失；旧浏览器登录态也会失效。
-- 如果设置了 `SESSION_SECRET`，新旧设备要保持一致，才能让已有会话 Cookie 继续有效；不设置时密钥会随数据库保存，迁移 `data/` 即可。
+- 如果配置了任一进入码但没有 `SESSION_SECRET`，登录页会提示“认证配置未完成”，登录接口和 `/api/health` 会返回 `AUTH_NOT_READY`。
+- 旧浏览器登录态能否继续有效取决于 `SESSION_SECRET` 是否一致。旧项目未显式设置过时，先在旧设备运行 `pnpm auth:secret`，把导出的 `SESSION_SECRET=...` 写进新设备。
 - 迁移后先跑 `pnpm exec tsc --noEmit`、`pnpm lint`、`pnpm test`，再跑 `pnpm build` 或启动容器。
 
 ## 部署
@@ -215,6 +223,7 @@ docker run -d -p 3000:3000 \
   -e DEFAULT_MODEL=deepseek:deepseek-v4-pro \
   -e TEACHER_CODE=教师码 \
   -e CLASS_CODE=班级码 \
+  -e SESSION_SECRET=... \
   magic
 ```
 
@@ -251,7 +260,7 @@ lib/ai/, lib/server/   多 LLM Provider 抽象（复用自 OpenMAIC）
 public/pyodide-worker.js  判题执行环境（Web Worker）
 content/knowledge-points/ 知识点种子内容（启动导入 + 导出目标）
 data/magic.db          运行时数据库（gitignored，容器里挂在持久卷上）
-instrumentation.ts     启动钩子：把会话密钥注入进程环境供 Edge middleware 使用
+instrumentation.ts     启动钩子：清理过期习题附件等后台维护任务
 packages/@openmaic/renderer  真 PPT 画布渲染（复用自 OpenMAIC，本 fork 只保留只读画布）
 packages/@openmaic/dsl       幻灯片/动作类型契约（复用自 OpenMAIC）
 ```

@@ -47,12 +47,24 @@ describe("studio teacher analytics", () => {
       studentId: student.id,
       question: "q2",
     });
+    store.setStudioStatus(revealed.id, "ready");
     store.recordLearningEvent({
       requestId: revealed.id,
       studentId: student.id,
       type: "hint_revealed",
       payload: { level: 2 },
     });
+    store.saveStudioWorkspaceState(
+      revealed.id,
+      student.id,
+      {
+        activeStepId: "review",
+        code: "print(items[4])",
+        answers: { checkpoint_1: "先判断队列先进先出" },
+        latestRun: null,
+      },
+      { analysisGeneration: revealed.analysisGeneration, workspaceRevision: 0 },
+    );
     store.recordLearningEvent({
       requestId: revealed.id,
       studentId: student.id,
@@ -107,6 +119,10 @@ describe("studio teacher analytics", () => {
       analytics.listQuestions().find((item) => item.id === revealed.id),
     ).toMatchObject({
       initialCode: "print(items[4])",
+      checkpointAnswers: { checkpoint_1: "先判断队列先进先出" },
+      highestHintLevel: 2,
+      completionStatus: "ready",
+      revealed: true,
       latestRun: {
         verdict: "RE",
         errorType: "IndexError",

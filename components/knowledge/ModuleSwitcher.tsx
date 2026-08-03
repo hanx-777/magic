@@ -2,8 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MoreHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { SiteBrand } from '@/components/site-brand';
 import { GlobalControls } from '@/components/global-controls';
 import { SyncBadge } from '@/components/sync-badge';
@@ -23,6 +28,10 @@ export interface ModuleSwitcherProps {
   backHref?: string;
   /** True when hosted inside another page's own chrome (e.g. /teach's preview) — suppresses the back link and title row, keeping only the prev/next/expand controls, and fills its parent's height instead of the full viewport. */
   embedded?: boolean;
+}
+
+export function moduleProgressText(activeIndex: number, total: number, label: string): string {
+  return `模块 ${activeIndex + 1}/${total} · ${label}`;
 }
 
 /**
@@ -56,11 +65,12 @@ export function ModuleSwitcher({ modules, eyebrow, title, backHref, embedded = f
   };
 
   const active = modules[activeIndex];
+  const progress = moduleProgressText(activeIndex, modules.length, active.label);
 
   return (
     <div className={cn('flex w-full flex-col overflow-hidden', embedded ? 'h-full' : 'h-dvh')}>
       <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
           <div className="flex min-w-0 items-center gap-3">
             {/* Only the standalone student page gets the brand/home link —
                 when embedded, the host page (TeachPreview) owns that chrome. */}
@@ -81,7 +91,8 @@ export function ModuleSwitcher({ modules, eyebrow, title, backHref, embedded = f
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex min-w-0 items-center justify-between gap-2 md:shrink-0 md:justify-end">
+            <div className="flex shrink-0 items-center gap-1.5">
             <Button
               size="icon-sm"
               variant="outline"
@@ -92,7 +103,7 @@ export function ModuleSwitcher({ modules, eyebrow, title, backHref, embedded = f
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="whitespace-nowrap px-1 text-xs text-muted-foreground">
-              {activeIndex + 1} / {modules.length} · {active.label}
+              {progress}
             </span>
             <Button
               size="icon-sm"
@@ -112,18 +123,37 @@ export function ModuleSwitcher({ modules, eyebrow, title, backHref, embedded = f
             >
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </Button>
+            </div>
             {!embedded && (
-              <>
+              <div className="hidden shrink-0 items-center gap-1.5 md:flex">
                 <SyncBadge />
                 <span className="mx-1 h-4 w-px bg-border" aria-hidden />
                 <GlobalControls compact />
-              </>
+              </div>
+            )}
+            {!embedded && (
+              <div className="flex shrink-0 items-center gap-1.5 md:hidden">
+                <SyncBadge />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="icon-sm" variant="outline" aria-label="更多操作">
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" sideOffset={8}>
+                    <div className="flex items-center justify-between gap-3 p-2">
+                      <span className="text-sm text-muted-foreground">语言与设置</span>
+                      <GlobalControls compact />
+                    </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             )}
           </div>
         </div>
 
         {expanded && (
-          <div className="flex w-fit gap-1 rounded-lg bg-muted/60 p-1">
+          <div className="flex w-full gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1 sm:w-fit">
             {modules.map((m, i) => (
               <button
                 key={m.id}

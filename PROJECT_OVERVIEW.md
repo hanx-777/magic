@@ -31,7 +31,7 @@ flowchart LR
 
 ![身份入口与记住登录](./docs/assets/screenshots/00-enter.png)
 
-系统有两种角色，用两个不同的进入码区分：教师用 `TEACHER_CODE`，学生用 `CLASS_CODE` + 自己的**学号**（学号必须已在教师导入的花名册上，不允许自助注册）。会话是一个签名 Cookie，携带身份和角色。
+系统有两种角色，用两个不同的进入码区分：教师用 `TEACHER_CODE`，学生用 `CLASS_CODE` + 自己的**学号**（学号必须已在教师导入的花名册上，不允许自助注册）。会话是一个签名 Cookie，携带身份和角色；配置任一进入码时必须显式设置稳定的 `SESSION_SECRET`。
 
 一个都不配进入码时，整个部署不设防——这是本地开发模式，页面顶部会常驻警示横幅。
 
@@ -164,7 +164,7 @@ interface KnowledgePoint {
 - **前端**：Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS v4，shadcn 风格组件库，暖色调（米白+赤陶）视觉主题。
 - **存储**：SQLite（`better-sqlite3`，同步驱动），单文件 `data/magic.db`，手写顺序迁移（`lib/db/migrations.ts`，用 `PRAGMA user_version` 记录版本，每个迁移单独事务）。知识点带乐观锁与版本快照，可回滚；删除是软删除（归档）。`content/knowledge-points/*.json` 的角色变成了**启动种子 + 导出目标**：首次启动导入库里没有的 id，之后数据库是唯一真源，仓库里的 JSON 不会再覆盖它。
 - **部署**：单进程 Node 容器 + 一块持久卷，不是 serverless。这是架构选择而非打包细节——SQLite 需要可写磁盘，而一次内容生成要跑 2.5–5 分钟，超过 serverless 函数的执行上限。
-- **身份**：签名 Cookie（HMAC-SHA256，Web Crypto，Edge 与 Node 同一套代码），载荷带 `{sub, role}`。签名密钥**绝不由任何人输入的码派生**——要么外部提供 `SESSION_SECRET`，要么首次启动随机生成并存进数据库；曾经密钥等于班级码，任何学生都能签出教师会话。`middleware.ts` 按角色前缀放行，页面失败重定向到 `/enter`，API 失败返回 JSON 401/403。
+- **身份**：签名 Cookie（HMAC-SHA256，Web Crypto，Edge 与 Node 同一套代码），载荷带 `{sub, role}`。签名密钥**绝不由任何人输入的码派生**，配置任一进入码时必须外部提供 `SESSION_SECRET`；旧数据库中的历史签名密钥只通过 `pnpm auth:secret` 导出用于迁移。`middleware.ts` 按角色前缀放行，未登录页面重定向到 `/enter`，API 失败返回 JSON 401/403；认证配置缺失时返回稳定的 `AUTH_NOT_READY`。
 - **判题引擎**（`lib/code-judge/*` + `public/pyodide-worker.js`）：LLM 只负责出"题目数据"（起始代码/测试用例/参考解法），执行和判定完全是写死的确定性代码。执行环境是一个 Web Worker（不是 iframe）——超时/死循环时 `worker.terminate()` 是浏览器里唯一能可靠掐断执行又不用重新下载整个 WASM 运行时的办法。
 - **讲解演示生成管线**（`lib/lecture/generation/*`）：LLM 不直接生成完整的 `Scene`/`PPTElement`（字段太多、大部分是常量），而是生成一个简化过的中间结构，由确定性代码展开成真正的类型——和判题引擎"模型出数据、代码管执行"是同一个思路。学生演示、教师演示两次生成并行发起；遇到互动组件场景会再触发一次对应类型的生成调用。任何一步失败都会降级为空讲解演示（页面自动回退到纯文字），不会拖累整个知识点生成失败。
 - **LLM Provider 抽象**（`lib/ai/*`、`lib/server/*`）：支持多个 OpenAI 兼容服务商（DeepSeek/OpenAI/Anthropic/Google/Qwen/GLM/Kimi/Ollama 等），按调用场景路由模型，统一处理思维链预算、重试、用量记录。
@@ -207,7 +207,7 @@ packages/@openmaic/storage/   KV 持久化（只用到浏览器端 KVStore 部�
 content/knowledge-points/ 知识点种子内容（启动导入 + 导出目标）
 data/magic.db             运行时数据库（gitignored，容器里挂在持久卷上）
 public/pyodide-worker.js  判题执行环境（Web Worker）
-instrumentation.ts        启动钩子：把会话密钥注入进程环境，供 Edge middleware 使用
+instrumentation.ts        启动钩子：清理过期习题附件等后台维护任务
 ```
 
 ## 如何运行

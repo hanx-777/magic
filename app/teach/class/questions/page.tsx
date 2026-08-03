@@ -78,18 +78,22 @@ export default async function QuestionsPage() {
               <Metric
                 label="答案前本地通过率"
                 value={formatPercent(studio.localPassRate)}
+                detail={`${studio.localPassed}/${studio.total} 次 · 浏览器公开测试通过，不等同服务端判题`}
               />
               <Metric
-                label="学习收尾率"
+                label="流程完成率"
                 value={formatPercent(studio.completionRate)}
+                detail={`${studio.completed}/${studio.total} 次完成学习回顾`}
               />
               <Metric
-                label="查看答案率"
+                label="完整解答查看率"
                 value={formatPercent(studio.solutionRevealRate)}
+                detail={`${studio.solutionRevealed}/${studio.total} 次查看完整解答`}
               />
               <Metric
                 label="平均提示层数"
                 value={studio.averageHintLevel.toFixed(1)}
+                detail="按每次会话已解锁的最高提示层数平均"
               />
             </div>
           </section>
@@ -108,11 +112,20 @@ export default async function QuestionsPage() {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+}) {
   return (
     <div className="border-l-2 border-primary/40 pl-3">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
+      <p className="mt-1 text-[11px] leading-4 text-muted-foreground">{detail}</p>
     </div>
   );
 }
