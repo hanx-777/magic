@@ -1,12 +1,14 @@
-import { notFound } from 'next/navigation';
-import { getPublishedKnowledgePoint } from '@/lib/kp/store';
-import { KnowledgePointPage } from '@/components/knowledge/KnowledgePointPage';
+import { notFound, redirect } from "next/navigation";
+import { getPublishedKnowledgePoint } from "@/lib/kp/store";
+import { KnowledgePointPage } from "@/components/knowledge/KnowledgePointPage";
+import { getSession } from "@/lib/auth/server";
 
 export default async function LearnKnowledgePointPage({
   params,
 }: {
   params: Promise<{ kpId: string }>;
 }) {
+  if (!(await getSession())) redirect("/enter");
   const { kpId } = await params;
   const kp = await getPublishedKnowledgePoint(kpId);
   if (!kp) notFound();

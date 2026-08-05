@@ -3,8 +3,8 @@
  * lecture deck: which scene is showing, which action within it has run, and
  * whether playback is advancing on its own or paused. Modeled on the shape
  * of OpenMAIC's original `lib/playback/engine.ts` (scene index / action index
- * / status) but with the TTS-audio synchronization and the `discussion`
- * live-chat escape hatch removed — this project has neither.
+ * / status). Speech actions may wait for a persisted TTS asset, while the
+ * `discussion` live-chat escape hatch remains unsupported here.
  */
 
 import { LectureActionEngine, type LectureActionHost, type WidgetMessageCallback } from './action-engine';
@@ -53,6 +53,10 @@ export class LecturePlaybackEngine {
 
   setWidgetMessageCallback(callback: WidgetMessageCallback | null): void {
     this.actionEngine.setWidgetMessageCallback(callback);
+  }
+
+  setSpeechCallback(callback: ((audioId: string, signal?: AbortSignal) => Promise<void>) | null): void {
+    this.actionEngine.setSpeechCallback(callback);
   }
 
   /** Start (or resume) continuous auto-advance. */

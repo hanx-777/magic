@@ -4,7 +4,6 @@ import { createLogger } from "@/lib/logger";
 import { apiError, apiSuccess } from "@/lib/server/api-response";
 import { llmApiError } from "@/lib/server/llm-error-response";
 import { getSessionFromRequest } from "@/lib/auth/server";
-import { authDisabled } from "@/lib/auth/session";
 import { isStudentActive } from "@/lib/students/store";
 import { resolveModelFromRequest } from "@/lib/server/resolve-model";
 import { runStudioAnalysis } from "@/lib/explain/studio-analysis";
@@ -29,6 +28,14 @@ import {
 import { buildPrompt } from "@/lib/prompts";
 import { callLLM } from "@/lib/ai/llm";
 import { extractJson } from "@/lib/ai/extract-json";
+import {
+  evidenceBundleToPromptJson,
+  sanitizeInvalidEvidenceCitations,
+} from "@/lib/knowledge-base/evidence";
+import {
+  createEvidenceBundle,
+  retrieveKnowledge,
+} from "@/lib/knowledge-base/store";
 import { listPublishedKnowledgePoints } from "@/lib/kp/store";
 import { KP_ID_PATTERN } from "@/lib/kp/schema";
 import {
@@ -116,7 +123,7 @@ export async function POST(req: NextRequest) {
 
   // Identity checks run BEFORE any model call, so a disabled student or a
   // malformed request never costs anything.
-  const isStudent = !authDisabled() && session.role === "student";
+  const isStudent = session.role === "student";
   if (isStudent && !isStudentActive(session.sub)) {
     return apiError("INVALID_REQUEST", 403, "该学号已停用，请联系老师");
   }
@@ -420,11 +427,23 @@ async function handleNew(
       })
     : null;
 
+  const evidenceQuery = [question, myAttempt ?? "", body.subject ?? ""]
+    .filter(Boolean)
+    .join("\n");
+  const evidence = createEvidenceBundle(undefined, {
+    purpose: "exercise_explain",
+    query: evidenceQuery,
+    sources: retrieveKnowledge(undefined, {
+      query: evidenceQuery,
+      topK: 5,
+    }),
+  });
   const prompt = buildPrompt("exercise-explain", {
     question,
     myAttempt: myAttempt ?? "",
     subject: body.subject ?? "",
     publishedList,
+    evidenceBundle: evidenceBundleToPromptJson(evidence),
   });
   if (!prompt) return apiError("INTERNAL_ERROR", 500, "讲解提示词加载失败");
 
@@ -447,14 +466,23 @@ async function handleNew(
       { retries: 1, validate: explainRetryValidate(knownIds) },
       { mode: "disabled", enabled: false },
     );
-    payload = validateExplain(extractJson(text), knownIds);
+    const cleaned = sanitizeInvalidEvidenceCitations(
+      evidence,
+      validateExplain(extractJson(text), knownIds),
+    );
+    payload = cleaned.value as Record<string, unknown>;
   } catch (error) {
     if (record) markFailed(record.id);
     throw error;
   }
 
   if (record) {
-    addTurn({ requestId: record.id, kind: "explain", payload });
+    addTurn({
+      requestId: record.id,
+      kind: "explain",
+      payload,
+      evidenceBundleId: evidence.id,
+    });
     markAnswered(record.id, {
       topics: payload.topics as string[],
       relatedKpIds: payload.relatedKpIds as string[],
@@ -466,6 +494,7 @@ async function handleNew(
     askId: record?.id ?? null,
     persisted: !!record,
     turn: { kind: "explain", payload },
+    evidence,
   });
 }
 
@@ -603,7 +632,20 @@ async function runFollowOn(input: {
   vars: Record<string, string>;
   ask?: string;
 }) {
-  const prompt = buildPrompt("exercise-solution", input.vars);
+  const evidenceQuery = Object.values(input.vars).filter(Boolean).join("\n");
+  const evidence = createEvidenceBundle(undefined, {
+    purpose:
+      input.kind === "solution" ? "exercise_solution" : "exercise_followup",
+    query: evidenceQuery,
+    sources: retrieveKnowledge(undefined, {
+      query: evidenceQuery,
+      topK: 5,
+    }),
+  });
+  const prompt = buildPrompt("exercise-solution", {
+    ...input.vars,
+    evidenceBundle: evidenceBundleToPromptJson(evidence),
+  });
   if (!prompt) throw new Error("解答提示词加载失败");
 
   const { model } = await resolveModelFromRequest(
@@ -623,7 +665,11 @@ async function runFollowOn(input: {
     { mode: "disabled", enabled: false },
   );
 
-  const payload = validateSolution(extractJson(text));
+  const cleaned = sanitizeInvalidEvidenceCitations(
+    evidence,
+    validateSolution(extractJson(text)),
+  );
+  const payload = cleaned.value as Record<string, unknown>;
   const turn = completeExplainTurn({
     claimId: input.claimId,
     requestId: input.requestId,
@@ -631,11 +677,18 @@ async function runFollowOn(input: {
     clientId: input.clientId,
     payload,
     ask: input.ask,
+    evidenceBundleId: evidence.id,
   });
   if (input.kind === "solution" && getStudioSession(input.requestId)) {
     saveStudioArtifact(input.requestId, "solution", payload);
   }
-  return apiSuccess({ askId: input.requestId, persisted: true, turn });
+  return apiSuccess({
+    askId: input.requestId,
+    persisted: true,
+    turn,
+    evidence,
+    evidenceWarning: cleaned.warning,
+  });
 }
 
 /** Field-by-field, following app/api/code-diagnose/route.ts. */
@@ -735,7 +788,7 @@ function solutionRetryValidate(text: string): true | string {
 export async function GET(req: NextRequest) {
   const session = await getSessionFromRequest(req);
   if (!session) return apiError("INVALID_REQUEST", 401, "请先登录");
-  if (authDisabled() || session.role !== "student") {
+  if (session.role !== "student") {
     return apiSuccess({ requests: [], request: null, turns: [] });
   }
 

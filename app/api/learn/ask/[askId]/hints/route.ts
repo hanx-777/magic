@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/lib/server/api-response";
 import { getSessionFromRequest } from "@/lib/auth/server";
-import { authDisabled } from "@/lib/auth/session";
 import { isStudentActive } from "@/lib/students/store";
 import { studioPlanSchema } from "@/lib/explain/studio-schema";
 import {
@@ -28,7 +27,7 @@ export async function POST(
   { params }: { params: Promise<{ askId: string }> },
 ) {
   const session = await getSessionFromRequest(req);
-  if (!session || authDisabled() || session.role !== "student") {
+  if (!session || session.role !== "student") {
     return apiError("INVALID_REQUEST", 401, "请先使用学生身份登录");
   }
   if (!isStudentActive(session.sub)) {

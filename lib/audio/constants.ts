@@ -1,0 +1,168 @@
+import type { BuiltInTTSProviderId, TTSProviderConfig } from "./types";
+
+export const TTS_PROVIDERS: Record<BuiltInTTSProviderId, TTSProviderConfig> = {
+  "openai-tts": {
+    id: "openai-tts",
+    name: "OpenAI TTS",
+    requiresApiKey: true,
+    defaultBaseUrl: "https://api.openai.com/v1",
+    models: [
+      { id: "gpt-4o-mini-tts", name: "GPT-4o Mini TTS" },
+      { id: "tts-1", name: "TTS-1" },
+      { id: "tts-1-hd", name: "TTS-1 HD" },
+    ],
+    defaultModelId: "gpt-4o-mini-tts",
+    voices: [
+      { id: "alloy", name: "Alloy", language: "多语言", gender: "neutral" },
+      { id: "echo", name: "Echo", language: "多语言", gender: "male" },
+      { id: "fable", name: "Fable", language: "多语言", gender: "neutral" },
+      { id: "nova", name: "Nova", language: "多语言", gender: "female" },
+      { id: "onyx", name: "Onyx", language: "多语言", gender: "male" },
+      { id: "shimmer", name: "Shimmer", language: "多语言", gender: "female" },
+      { id: "marin", name: "Marin", language: "多语言", gender: "neutral" },
+      { id: "cedar", name: "Cedar", language: "多语言", gender: "neutral" },
+    ],
+    supportedFormats: ["mp3", "wav", "opus"],
+    speedRange: { min: 0.25, max: 4, default: 1 },
+  },
+  "qwen-tts": {
+    id: "qwen-tts",
+    name: "通义千问 TTS",
+    requiresApiKey: true,
+    defaultBaseUrl: "https://dashscope.aliyuncs.com/api/v1",
+    models: [
+      { id: "qwen3-tts-flash", name: "Qwen3 TTS Flash" },
+      { id: "qwen3-tts-instruct-flash", name: "Qwen3 TTS Instruct Flash" },
+      { id: "qwen-tts", name: "Qwen TTS" },
+    ],
+    defaultModelId: "qwen3-tts-flash",
+    voices: [
+      { id: "Cherry", name: "Cherry", language: "中文", gender: "female" },
+      { id: "Serena", name: "Serena", language: "中文", gender: "female" },
+      { id: "Ethan", name: "Ethan", language: "中文", gender: "male" },
+      { id: "Chelsie", name: "Chelsie", language: "中文", gender: "female" },
+    ],
+    supportedFormats: ["wav"],
+    speedRange: { min: 0.5, max: 2, default: 1 },
+  },
+  "glm-tts": {
+    id: "glm-tts",
+    name: "智谱 GLM TTS",
+    requiresApiKey: true,
+    defaultBaseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    models: [{ id: "glm-tts", name: "GLM TTS" }],
+    defaultModelId: "glm-tts",
+    voices: [
+      { id: "tongtong", name: "彤彤", language: "中文", gender: "female" },
+      { id: "chuichui", name: "锤锤", language: "中文", gender: "male" },
+    ],
+    supportedFormats: ["wav"],
+    speedRange: { min: 0.5, max: 2, default: 1 },
+  },
+  "minimax-tts": {
+    id: "minimax-tts",
+    name: "MiniMax TTS",
+    requiresApiKey: true,
+    defaultBaseUrl: "https://api.minimaxi.com",
+    models: [
+      { id: "speech-2.8-hd", name: "Speech 2.8 HD" },
+      { id: "speech-2.8-turbo", name: "Speech 2.8 Turbo" },
+      { id: "speech-2.6-hd", name: "Speech 2.6 HD" },
+      { id: "speech-2.6-turbo", name: "Speech 2.6 Turbo" },
+      { id: "speech-02-hd", name: "Speech 02 HD" },
+      { id: "speech-02-turbo", name: "Speech 02 Turbo" },
+    ],
+    defaultModelId: "speech-2.8-hd",
+    voices: [
+      {
+        id: "male-qn-qingse",
+        name: "青涩男声",
+        language: "中文",
+        gender: "male",
+      },
+      { id: "female-shaonv", name: "少女", language: "中文", gender: "female" },
+    ],
+    supportedFormats: ["mp3"],
+    speedRange: { min: 0.5, max: 2, default: 1 },
+  },
+  "doubao-tts": {
+    id: "doubao-tts",
+    name: "豆包 TTS",
+    requiresApiKey: true,
+    defaultBaseUrl:
+      "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+    models: [{ id: "seed-tts-2.0", name: "Seed TTS 2.0" }],
+    defaultModelId: "seed-tts-2.0",
+    voices: [
+      {
+        id: "zh_female_vv_uranus_bigtts",
+        name: "中文女声",
+        language: "中文",
+        gender: "female",
+      },
+    ],
+    supportedFormats: ["mp3"],
+    speedRange: { min: 0.5, max: 2, default: 1 },
+  },
+  "voxcpm-tts": {
+    id: "voxcpm-tts",
+    name: "VoxCPM",
+    requiresApiKey: false,
+    defaultBaseUrl: "http://localhost:8000/v1",
+    models: [{ id: "VoxCPM2", name: "VoxCPM2" }],
+    defaultModelId: "VoxCPM2",
+    voices: [
+      {
+        id: "default",
+        name: "默认音色",
+        language: "多语言",
+        gender: "neutral",
+      },
+    ],
+    supportedFormats: ["wav"],
+    speedRange: { min: 0.5, max: 2, default: 1 },
+  },
+  "lemonade-tts": {
+    id: "lemonade-tts",
+    name: "Lemonade",
+    requiresApiKey: false,
+    defaultBaseUrl: "http://localhost:8000/v1",
+    models: [{ id: "kokoro-v1", name: "Kokoro v1" }],
+    defaultModelId: "kokoro-v1",
+    voices: [
+      { id: "af_heart", name: "Heart", language: "多语言", gender: "female" },
+    ],
+    supportedFormats: ["wav"],
+    speedRange: { min: 0.5, max: 2, default: 1 },
+  },
+  "xiaomi-tts": {
+    id: "xiaomi-tts",
+    name: "小米 MiMo TTS",
+    requiresApiKey: true,
+    defaultBaseUrl: "https://api.xiaomimimo.com/v1",
+    models: [{ id: "mimo-v2.5-tts", name: "MiMo V2.5 TTS" }],
+    defaultModelId: "mimo-v2.5-tts",
+    voices: [
+      { id: "冰糖", name: "冰糖", language: "中文", gender: "female" },
+      { id: "茉莉", name: "茉莉", language: "中文", gender: "female" },
+      { id: "苏打", name: "苏打", language: "中文", gender: "male" },
+      { id: "白桦", name: "白桦", language: "中文", gender: "male" },
+      {
+        id: "mimo_default",
+        name: "MiMo 默认",
+        language: "中文",
+        gender: "neutral",
+      },
+      { id: "Mia", name: "Mia", language: "英文", gender: "female" },
+      { id: "Chloe", name: "Chloe", language: "英文", gender: "female" },
+      { id: "Milo", name: "Milo", language: "英文", gender: "male" },
+      { id: "Dean", name: "Dean", language: "英文", gender: "male" },
+    ],
+    supportedFormats: ["wav"],
+    speedRange: { min: 0.5, max: 2, default: 1 },
+  },
+};
+
+export function getTTSProvider(id: string): TTSProviderConfig | undefined {
+  return TTS_PROVIDERS[id as BuiltInTTSProviderId];
+}

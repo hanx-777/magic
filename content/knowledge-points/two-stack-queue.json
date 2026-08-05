@@ -6,6 +6,7 @@
   "difficulty": 2,
   "prerequisites": [],
   "status": "published",
+  "conceptIds": ["stack-lifo", "stack-operations", "queue-fifo", "two-stack-queue"],
   "explanation": [
     {
       "kind": "prose",
@@ -58,7 +59,8 @@
         { "label": "这样可以保证栈的最大长度不超过某个固定值", "value": "D" }
       ],
       "answer": ["B"],
-      "analysis": "如果 stack_out 非空时仍然倒栈，会把 stack_in 中更新的元素压到 stack_out 还未出队的旧元素上方，导致新元素先被弹出，破坏队列先进先出的语义——这是正确性问题，不只是性能问题。"
+      "analysis": "如果 stack_out 非空时仍然倒栈，会把 stack_in 中更新的元素压到 stack_out 还未出队的旧元素上方，导致新元素先被弹出，破坏队列先进先出的语义——这是正确性问题，不只是性能问题。",
+      "assessmentTags": [{ "conceptId": "two-stack-queue", "weight": 1, "evidenceType": "comprehension", "expectedDifficulty": 3 }]
     },
     {
       "id": "q2",
@@ -71,7 +73,8 @@
         { "label": "无法确定，取决于具体编程语言的栈实现", "value": "D" }
       ],
       "answer": ["B"],
-      "analysis": "虽然某一次 pop 触发倒栈时是 O(n)，但每个元素一生只会被倒栈一次，均摊到每次操作上是 O(1)。"
+      "analysis": "虽然某一次 pop 触发倒栈时是 O(n)，但每个元素一生只会被倒栈一次，均摊到每次操作上是 O(1)。",
+      "assessmentTags": [{ "conceptId": "amortized-analysis", "weight": 0.7, "evidenceType": "analysis", "expectedDifficulty": 3 }, { "conceptId": "two-stack-queue", "weight": 0.3, "evidenceType": "analysis", "expectedDifficulty": 3 }]
     }
   ],
   "exercise": {
@@ -111,7 +114,8 @@
       "只有当\"输出栈\"为空时，才把\"输入栈\"里的元素全部倒过去——这样才能保证先进先出的顺序，而不是每次 pop 都倒栈。",
       "pop 和 peek 可以共用同一段\"倒栈\"逻辑，避免重复代码：peek 负责倒栈并返回栈顶，pop 调用 peek 后再弹出。"
     ],
-    "solution": "class MyQueue:\n    def __init__(self):\n        self.stack_in = []\n        self.stack_out = []\n\n    def push(self, x):\n        self.stack_in.append(x)\n\n    def _transfer_if_needed(self):\n        if not self.stack_out:\n            while self.stack_in:\n                self.stack_out.append(self.stack_in.pop())\n\n    def pop(self):\n        self._transfer_if_needed()\n        return self.stack_out.pop()\n\n    def peek(self):\n        self._transfer_if_needed()\n        return self.stack_out[-1]\n\n    def empty(self):\n        return not self.stack_in and not self.stack_out\n"
+    "solution": "class MyQueue:\n    def __init__(self):\n        self.stack_in = []\n        self.stack_out = []\n\n    def push(self, x):\n        self.stack_in.append(x)\n\n    def _transfer_if_needed(self):\n        if not self.stack_out:\n            while self.stack_in:\n                self.stack_out.append(self.stack_in.pop())\n\n    def pop(self):\n        self._transfer_if_needed()\n        return self.stack_out.pop()\n\n    def peek(self):\n        self._transfer_if_needed()\n        return self.stack_out[-1]\n\n    def empty(self):\n        return not self.stack_in and not self.stack_out\n",
+    "assessmentTags": [{ "conceptId": "two-stack-queue", "weight": 0.6, "evidenceType": "application", "expectedDifficulty": 3 }, { "conceptId": "stack-operations", "weight": 0.2, "evidenceType": "application", "expectedDifficulty": 2 }, { "conceptId": "queue-operations", "weight": 0.2, "evidenceType": "application", "expectedDifficulty": 2 }]
   },
   "teacherNotes": {
     "misconceptions": [

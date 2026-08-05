@@ -11,10 +11,9 @@
  *   drives a `LectureActionHost` — plain callbacks a single `LecturePlayer`
  *   instance supplies from its own React state — so a student deck and a
  *   teacher deck can each have one without fighting over shared state.
- * - No audio: `speech` actions never touch TTS. The engine sets an on-screen
- *   caption and paces the auto-advance with `estimateSpeechDurationMs`, which
- *   is the same deterministic no-audio estimate OpenMAIC itself falls back to
- *   when a speech clip has no generated audio.
+ * - Audio is optional: `speech` actions use a persisted audio asset when one
+ *   is available, but always retain the deterministic caption-duration
+ *   fallback so a provider outage cannot block a lesson.
  */
 
 import katex from 'katex';
@@ -100,8 +99,10 @@ function generateLineIds(count: number): string[] {
 export interface LectureActionHost {
   setSpotlight(elementId: string | null, dimOpacity?: number): void;
   setLaser(elementId: string | null, color?: string): void;
-  /** speech captions — the no-audio substitute for narration */
+  /** speech captions — always rendered, including while audio is loading */
   setCaption(text: string | null): void;
+  /** Plays a persisted speech asset and resolves when it ends. */
+  playSpeech?(audioId: string, signal?: AbortSignal): Promise<void>;
   /** React setState-style updater — lets the engine read-and-write without a separate synchronous getter. */
   updateWhiteboardElements(updater: (prev: PPTElement[]) => PPTElement[]): void;
   setWhiteboardOpen(open: boolean): void;
@@ -119,6 +120,7 @@ export interface ActionExecutionOptions {
 
 export class LectureActionEngine {
   private host: LectureActionHost;
+  private speechCallback: ((audioId: string, signal?: AbortSignal) => Promise<void>) | null = null;
   private effectTimer: ReturnType<typeof setTimeout> | null = null;
   // Set post-construction via setWidgetMessageCallback (from a useEffect, once
   // the host component has mounted its iframe) rather than threaded through
@@ -134,6 +136,10 @@ export class LectureActionEngine {
 
   setWidgetMessageCallback(callback: WidgetMessageCallback | null): void {
     this.widgetMessageCallback = callback;
+  }
+
+  setSpeechCallback(callback: ((audioId: string, signal?: AbortSignal) => Promise<void>) | null): void {
+    this.speechCallback = callback;
   }
 
   dispose(): void {
@@ -229,11 +235,22 @@ export class LectureActionEngine {
     this.scheduleEffectClear();
   }
 
-  // ==================== Speech (caption, no audio) ====================
+  // ==================== Speech ====================
 
   private async executeSpeech(action: SpeechAction, options: ActionExecutionOptions): Promise<void> {
     this.host.setCaption(action.text);
     if (options.silent) return;
+
+    const playSpeech = this.speechCallback || this.host.playSpeech;
+    if (action.audioId && playSpeech) {
+      try {
+        await playSpeech(action.audioId, options.signal);
+        return;
+      } catch (error) {
+        if (options.signal?.aborted) return;
+        console.warn('[LectureActionEngine] speech audio unavailable, using caption timing', error);
+      }
+    }
     await delay(estimateSpeechDurationMs(action.text, { speed: action.speed }), options.signal);
   }
 

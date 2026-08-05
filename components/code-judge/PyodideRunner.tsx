@@ -12,9 +12,11 @@ import {
 } from "@/lib/code-judge/runner";
 import {
   diagnoseFailure,
+  diagnoseStoredSubmission,
   type DiagnosisResult,
 } from "@/lib/code-judge/diagnose";
 import type { CodeTestCase } from "@/lib/types/widgets";
+import type { PublicCodeInsight } from "@/lib/personalization/types";
 
 export const codeRunnerText = {
   run: "运行代码",
@@ -28,6 +30,12 @@ export const codeRunnerText = {
   hintButton: (next: number, total: number) => `查看第 ${next}/${total} 层提示`,
 };
 
+export function hintLevelForSubmission(visibleHints: number): number {
+  return Number.isFinite(visibleHints)
+    ? Math.max(0, Math.floor(visibleHints))
+    : 0;
+}
+
 const VERDICT_CLASS: Record<CaseReport["verdict"], string> = {
   AC: "bg-emerald-600 text-white",
   WA: "bg-amber-600 text-white",
@@ -35,7 +43,9 @@ const VERDICT_CLASS: Record<CaseReport["verdict"], string> = {
   TLE: "bg-red-600 text-white",
 };
 
-export function visiblePublicTestCases(exercise: CodeConfig): Array<Pick<CodeTestCase, "id" | "input" | "expected" | "description">> {
+export function visiblePublicTestCases(
+  exercise: CodeConfig,
+): Array<Pick<CodeTestCase, "id" | "input" | "expected" | "description">> {
   return exercise.testCases
     .filter((testCase) => !testCase.isHidden)
     .map(({ id, input, expected, description }) => ({
@@ -49,7 +59,19 @@ export function visiblePublicTestCases(exercise: CodeConfig): Array<Pick<CodeTes
 export interface PyodideRunnerProps {
   exercise: CodeConfig;
   /** Called with the judge report after every run — the persistence hook. */
-  onResult?: (report: JudgeReport, submittedCode: string) => void;
+  onResult?: (
+    report: JudgeReport,
+    submittedCode: string,
+    context: { hintLevel: number },
+  ) =>
+    | void
+    | { submissionId?: string; insight?: PublicCodeInsight }
+    | null
+    | Promise<{
+        submissionId?: string;
+        insight?: PublicCodeInsight;
+      } | null | void>;
+  onHintViewed?: (level: number) => void;
   /**
    * A previously submitted solution, restored in place of `starterCode` so a
    * refresh (or a different device) does not throw away work in progress.
@@ -59,15 +81,18 @@ export interface PyodideRunnerProps {
   value?: string;
   onChange?: (code: string) => void;
   initialReport?: JudgeReport | null;
+  initialInsight?: PublicCodeInsight | null;
 }
 
 export function PyodideRunner({
   exercise,
   onResult,
+  onHintViewed,
   initialCode,
   value,
   onChange,
   initialReport,
+  initialInsight,
 }: PyodideRunnerProps) {
   const [internalCode, setInternalCode] = useState(
     initialCode ?? exercise.starterCode,
@@ -86,6 +111,10 @@ export function PyodideRunner({
   );
   const [diagnosis, setDiagnosis] = useState<DiagnosisResult | null>(null);
   const [diagnosing, setDiagnosing] = useState(false);
+  const [insight, setInsight] = useState<PublicCodeInsight | null>(
+    initialInsight ?? null,
+  );
+  const [feedbackSent, setFeedbackSent] = useState(false);
   const [visibleHints, setVisibleHints] = useState(0);
   const runnerRef = useRef<PyodideJudgeRunner | null>(null);
   const prevStarterRef = useRef(exercise.starterCode);
@@ -124,21 +153,30 @@ export function PyodideRunner({
     try {
       const result = await runner.runJudge(code, exercise.testCases);
       setReport(result);
-      onResult?.(result, code);
+      const acknowledgement = await onResult?.(result, code, {
+        hintLevel: hintLevelForSubmission(visibleHints),
+      });
+      if (acknowledgement?.insight) setInsight(acknowledgement.insight);
 
       // Diagnosis is advisory and best-effort: the judge result above is
       // already rendered and authoritative, so a slow/failed diagnosis call
       // must never block or replace it — only add to it if it succeeds.
       if (result.verdict !== "AC") {
         setDiagnosing(true);
-        diagnoseFailure(exercise, code, result)
-          .then(setDiagnosis)
-          .finally(() => setDiagnosing(false));
+        const diagnosisPromise = acknowledgement?.submissionId
+          ? diagnoseStoredSubmission(acknowledgement.submissionId).then(
+              (nextInsight) => {
+                if (nextInsight) setInsight(nextInsight);
+                return null;
+              },
+            )
+          : diagnoseFailure(exercise, code, result);
+        diagnosisPromise.then(setDiagnosis).finally(() => setDiagnosing(false));
       }
     } finally {
       setRunning(false);
     }
-  }, [code, exercise, onResult, running]);
+  }, [code, exercise, onResult, running, visibleHints]);
 
   return (
     <div className="flex flex-col gap-4" id="kp-exercise">
@@ -178,11 +216,16 @@ export function PyodideRunner({
           </div>
           <div className="mt-3 grid gap-2">
             {publicCases.map((testCase, index) => (
-              <div key={testCase.id} className="rounded-md border bg-background p-3 text-xs">
+              <div
+                key={testCase.id}
+                className="rounded-md border bg-background p-3 text-xs"
+              >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="font-medium">用例 {index + 1}</span>
                   {testCase.description && (
-                    <span className="text-muted-foreground">{testCase.description}</span>
+                    <span className="text-muted-foreground">
+                      {testCase.description}
+                    </span>
                   )}
                 </div>
                 <div className="grid gap-2 font-mono sm:grid-cols-2">
@@ -201,7 +244,8 @@ export function PyodideRunner({
         </Button>
         {report && (
           <Badge className={VERDICT_CLASS[report.verdict]}>
-            {codeRunnerText.verdict[report.verdict]} · {Math.round(report.totalMs)}ms
+            {codeRunnerText.verdict[report.verdict]} ·{" "}
+            {Math.round(report.totalMs)}ms
           </Badge>
         )}
       </div>
@@ -211,13 +255,14 @@ export function PyodideRunner({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-medium">运行结果</h3>
             <span className="text-xs text-muted-foreground">
-              {report.cases.filter((c) => c.verdict === "AC").length}/{report.cases.length} 个用例通过
+              {report.cases.filter((c) => c.verdict === "AC").length}/
+              {report.cases.length} 个用例通过
             </span>
           </div>
           <div className="mt-3 flex flex-col gap-2">
-          {report.cases.map((c, i) => (
-            <CaseRow key={c.caseId} index={i} result={c} />
-          ))}
+            {report.cases.map((c, i) => (
+              <CaseRow key={c.caseId} index={i} result={c} />
+            ))}
           </div>
         </section>
       )}
@@ -243,6 +288,28 @@ export function PyodideRunner({
         </div>
       )}
 
+      {insight &&
+        (insight.attribution ||
+          insight.recommendation.primary ||
+          insight.warning) && (
+          <CodeInsightCard
+            insight={insight}
+            feedbackSent={feedbackSent}
+            onFeedback={async () => {
+              if (!insight.attribution || feedbackSent) return;
+              const response = await fetch(
+                `/api/error-attributions/${encodeURIComponent(insight.attribution.id)}/feedback`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({}),
+                },
+              );
+              if (response.ok) setFeedbackSent(true);
+            }}
+          />
+        )}
+
       {exercise.hints.length > 0 && (
         <div className="flex flex-col gap-2">
           {exercise.hints.slice(0, visibleHints).map((hint, i) => (
@@ -259,14 +326,148 @@ export function PyodideRunner({
               variant="ghost"
               size="sm"
               className="self-start"
-              onClick={() => setVisibleHints((n) => n + 1)}
+              onClick={() => {
+                const next = visibleHints + 1;
+                setVisibleHints(next);
+                onHintViewed?.(next);
+              }}
             >
-              {codeRunnerText.hintButton(visibleHints + 1, exercise.hints.length)}
+              {codeRunnerText.hintButton(
+                visibleHints + 1,
+                exercise.hints.length,
+              )}
             </Button>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function CodeInsightCard({
+  insight,
+  feedbackSent,
+  onFeedback,
+}: {
+  insight: PublicCodeInsight;
+  feedbackSent: boolean;
+  onFeedback: () => Promise<void>;
+}) {
+  const attribution = insight.attribution;
+  return (
+    <section
+      className="rounded-lg border border-primary/20 bg-primary/5 p-4"
+      aria-label="错因归因与下一步建议"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium">错因归因与下一步</h3>
+        {attribution && (
+          <Badge variant="outline">
+            {attribution.status === "proposed"
+              ? "待确认"
+              : `置信度 ${Math.round(attribution.confidence * 100)}%`}
+          </Badge>
+        )}
+      </div>
+      {attribution && (
+        <div className="mt-3 space-y-1.5 text-sm">
+          <p>{attribution.explanation}</p>
+          <p className="text-xs text-muted-foreground">
+            影响知识点：{attribution.conceptId} · 来源：
+            {attribution.source === "deterministic"
+              ? "确定性执行事实"
+              : attribution.source === "rule"
+                ? "规则归因"
+                : attribution.source === "llm"
+                  ? "模型辅助"
+                  : "教师修正"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            证据：{attribution.evidenceReferences.join("、") || "无"}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="px-0"
+            onClick={() => void onFeedback()}
+            disabled={feedbackSent}
+          >
+            {feedbackSent ? "已反馈给老师" : "这个诊断不准确"}
+          </Button>
+        </div>
+      )}
+      {insight.warning && (
+        <p className="mt-2 text-sm text-muted-foreground">{insight.warning}</p>
+      )}
+      {insight.evidence && (
+        <div className="mt-3 space-y-2 border-t pt-3 text-xs">
+          <p className="font-medium">可追溯证据</p>
+          {insight.evidence.sources.map((source) => (
+            <details
+              key={source.label}
+              className="rounded border bg-background p-2"
+            >
+              <summary className="cursor-pointer">
+                <span className="font-medium text-emerald-700">
+                  [{source.label}] 课程知识来源
+                </span>
+                <span className="ml-2 text-muted-foreground">
+                  {source.source.title}
+                </span>
+              </summary>
+              <p className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">
+                {source.excerpt}
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                {source.headingPath.join(" / ") || "章节信息待补充"}
+                {source.source.pageStart
+                  ? ` · 第 ${source.source.pageStart}${source.source.pageEnd && source.source.pageEnd !== source.source.pageStart ? `-${source.source.pageEnd}` : ""} 页`
+                  : " · 页码未提供"}
+              </p>
+            </details>
+          ))}
+          {insight.evidence.executions.map((execution) => (
+            <details
+              key={execution.label}
+              className="rounded border border-amber-600/30 bg-amber-50/50 p-2 dark:bg-amber-950/20"
+            >
+              <summary className="cursor-pointer font-medium text-amber-800 dark:text-amber-200">
+                [{execution.label}] 本地执行证据（客户端报告）
+              </summary>
+              <p className="mt-2 text-muted-foreground">{execution.summary}</p>
+            </details>
+          ))}
+          {insight.evidence.status === "insufficient" && (
+            <p className="text-muted-foreground">
+              当前没有足够的课程知识库证据，以上解释需要教师核对。
+            </p>
+          )}
+        </div>
+      )}
+      {insight.recommendation.primary && (
+        <div className="mt-3 border-t pt-3 text-sm">
+          <p className="font-medium">
+            推荐下一步：{insight.recommendation.primary.why}
+          </p>
+          {insight.recommendation.primary.href && (
+            <a
+              className="mt-1 inline-block text-primary underline"
+              href={insight.recommendation.primary.href}
+            >
+              开始学习
+            </a>
+          )}
+          {insight.recommendation.alternatives.length > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              备选：
+              {insight.recommendation.alternatives
+                .map((item) => item.why)
+                .join("；")}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

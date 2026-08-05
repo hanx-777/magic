@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
 import { StudentNavSidebar } from "@/components/learn/StudentNavSidebar";
+import { getSession } from "@/lib/auth/server";
 
 /**
  * Route-group layout (the `(sidebar)` segment doesn't appear in the URL) —
@@ -8,11 +10,12 @@ import { StudentNavSidebar } from "@/components/learn/StudentNavSidebar";
  * ModuleSwitcher page with no SiteHeader, and a sidebar competing for space
  * there would undercut that immersive, distraction-free design.
  */
-export default function LearnSidebarLayout({
+export default async function LearnSidebarLayout({
   children,
 }: {
   children: ReactNode;
 }) {
+  if (!(await getSession())) redirect("/enter");
   return (
     <div className="flex min-h-dvh pb-14 sm:pb-0">
       <StudentNavSidebar />

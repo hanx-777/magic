@@ -1,6 +1,7 @@
-import type { QuizQuestion } from '@openmaic/dsl';
-import type { CodeConfig, DiagramConfig } from '@/lib/types/widgets';
-import type { LectureScene } from '@/lib/lecture/playback-engine';
+import type { QuizQuestion } from "@openmaic/dsl";
+import type { CodeConfig, DiagramConfig } from "@/lib/types/widgets";
+import type { LectureScene } from "@/lib/lecture/playback-engine";
+import type { AssessmentTag } from "@/lib/knowledge/types";
 
 /**
  * One knowledge-point document drives the entire student page
@@ -22,19 +23,31 @@ export interface LectureDeck {
 }
 
 export type ExplanationBlock =
-  | { kind: 'prose'; id: string; markdown: string }
-  | { kind: 'example'; id: string; title: string; markdown: string }
-  | { kind: 'callout'; id: string; tone: 'tip' | 'warning' | 'misconception'; markdown: string };
+  | { kind: "prose"; id: string; markdown: string }
+  | { kind: "example"; id: string; title: string; markdown: string }
+  | {
+      kind: "callout";
+      id: string;
+      tone: "tip" | "warning" | "misconception";
+      markdown: string;
+    };
 
 /**
  * Concept-check questions are graded by lib/quiz/grading.ts, which is
  * deterministic only for 'single'/'multiple' (short_answer would need LLM
  * grading — deliberately out of scope, see lib/quiz/grading.ts).
  */
-export type ConceptCheckQuestion = QuizQuestion & { type: 'single' | 'multiple' };
+export type ConceptCheckQuestion = QuizQuestion & {
+  type: "single" | "multiple";
+  assessmentTags?: AssessmentTag[];
+};
 
 export interface TeacherNotes {
-  misconceptions: Array<{ statement: string; whyWrong: string; correction: string }>;
+  misconceptions: Array<{
+    statement: string;
+    whyWrong: string;
+    correction: string;
+  }>;
   suggestions: string[];
 }
 
@@ -45,7 +58,8 @@ export interface KnowledgePoint {
   module: string;
   difficulty: 1 | 2 | 3 | 4 | 5;
   prerequisites: string[];
-  status: 'draft' | 'published';
+  conceptIds?: string[];
+  status: "draft" | "published";
   /**
    * The primary explanation surface: a real slide-by-slide lecture the
    * student steps or plays through. Falls back to `explanation` when empty

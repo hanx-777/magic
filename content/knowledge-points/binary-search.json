@@ -10,6 +10,7 @@
     "时间复杂度分析初步"
   ],
   "status": "published",
+  "conceptIds": ["sorted-sequence", "binary-search-invariant", "binary-search-boundaries", "binary-search-complexity"],
   "studentLecture": {
     "scenes": [
       {
@@ -1569,7 +1570,8 @@
       "answer": [
         "B"
       ],
-      "analysis": "二分查找每轮将区间减半，最坏情况比较次数为 ⌊log₂n⌋ + 1。2²⁰ ≈ 10⁶，所以最多约 20 次。这就是 O(log n) 相对 O(n) 顺序查找的巨大优势。"
+      "analysis": "二分查找每轮将区间减半，最坏情况比较次数为 ⌊log₂n⌋ + 1。2²⁰ ≈ 10⁶，所以最多约 20 次。这就是 O(log n) 相对 O(n) 顺序查找的巨大优势。",
+      "assessmentTags": [{ "conceptId": "binary-search-complexity", "weight": 0.7, "evidenceType": "comprehension", "expectedDifficulty": 2 }, { "conceptId": "asymptotic-complexity", "weight": 0.3, "evidenceType": "comprehension", "expectedDifficulty": 2 }]
     },
     {
       "id": "q2",
@@ -1596,7 +1598,8 @@
       "answer": [
         "B"
       ],
-      "analysis": "二分查找依赖『中点元素与目标的大小关系可以确定目标在哪一半』这一性质，只有有序数组才满足。长度没有限制；有重复元素时算法仍能工作（只是返回的下标可能不是唯一的那个）。"
+      "analysis": "二分查找依赖『中点元素与目标的大小关系可以确定目标在哪一半』这一性质，只有有序数组才满足。长度没有限制；有重复元素时算法仍能工作（只是返回的下标可能不是唯一的那个）。",
+      "assessmentTags": [{ "conceptId": "sorted-sequence", "weight": 1, "evidenceType": "recall", "expectedDifficulty": 1 }]
     },
     {
       "id": "q3",
@@ -1624,7 +1627,8 @@
         "A",
         "C"
       ],
-      "analysis": "arr[mid] 已经被检查过且不等于 target，必须把它排除出新区间，所以要 +1 或 -1。若写成 left = mid 或 right = mid，区间可能不再缩小，当目标不存在或位于边界时会造成死循环。"
+      "analysis": "arr[mid] 已经被检查过且不等于 target，必须把它排除出新区间，所以要 +1 或 -1。若写成 left = mid 或 right = mid，区间可能不再缩小，当目标不存在或位于边界时会造成死循环。",
+      "assessmentTags": [{ "conceptId": "binary-search-boundaries", "weight": 1, "evidenceType": "application", "expectedDifficulty": 3 }]
     }
   ],
   "exercise": {
@@ -1668,7 +1672,8 @@
       "每轮计算 mid = (left + right) // 2，比较 arr[mid] 和 target，然后排除掉已经检查过的 mid 本身：left = mid + 1 或 right = mid - 1。",
       "检查边界：空数组、单元素数组、目标在第一个或最后一个位置时，你的代码还正确吗？"
     ],
-    "solution": "def binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1\n"
+    "solution": "def binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1\n",
+    "assessmentTags": [{ "conceptId": "binary-search-boundaries", "weight": 0.6, "evidenceType": "debugging", "expectedDifficulty": 3 }, { "conceptId": "binary-search-invariant", "weight": 0.4, "evidenceType": "application", "expectedDifficulty": 3 }]
   },
   "teacherNotes": {
     "misconceptions": [

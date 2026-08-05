@@ -10,7 +10,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { ProviderId } from '@/lib/ai/providers';
-import type { ProvidersConfig } from '@/lib/types/settings';
+import type {
+  ProvidersConfig,
+  TTSProviderSettings,
+  TTSProvidersConfig,
+} from '@/lib/types/settings';
 import { PROVIDERS } from '@/lib/ai/providers';
 import { findModelById, getCanonicalModelId } from '@/lib/ai/model-aliases';
 import type { ThinkingConfig } from '@/lib/types/provider';
@@ -18,11 +22,13 @@ import { getThinkingConfigKey, supportsConfigurableThinking } from '@/lib/ai/thi
 import { createLogger } from '@/lib/logger';
 import { validateProvider, isLLMProviderConfigured } from '@/lib/store/settings-validation';
 import { createKVPersistStorage, purgeLegacyPersistKey } from '@/lib/store/kv-persist';
+import { TTS_PROVIDERS } from '@/lib/audio/constants';
+import type { TTSProviderId } from '@/lib/audio/types';
 
 const log = createLogger('Settings');
 
 /** Persisted-blob version for zustand's `persist` `migrate` ladder. */
-const SETTINGS_PERSIST_VERSION = 5;
+const SETTINGS_PERSIST_VERSION = 6;
 
 /**
  * Bound after the store exists; see `onWriteRefused` for why it is not inlined.
@@ -60,6 +66,10 @@ export interface SettingsState {
   // Provider configurations (unified JSON storage)
   providersConfig: ProvidersConfig;
 
+  // Browser-local TTS selection and per-provider credentials.
+  ttsProviderId: TTSProviderId;
+  ttsProvidersConfig: TTSProvidersConfig;
+
   // Layout preferences (persisted via localStorage)
   sidebarCollapsed: boolean;
 
@@ -72,6 +82,11 @@ export interface SettingsState {
   ) => void;
   setProviderConfig: (providerId: ProviderId, config: Partial<ProvidersConfig[ProviderId]>) => void;
   setProvidersConfig: (config: ProvidersConfig) => void;
+  setTTSProvider: (providerId: TTSProviderId) => void;
+  setTTSProviderConfig: (
+    providerId: TTSProviderId,
+    config: Partial<TTSProviderSettings>,
+  ) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
 
   // Server provider actions
@@ -97,6 +112,21 @@ const getDefaultProvidersConfig = (): ProvidersConfig => {
   });
   return config;
 };
+
+const getDefaultTTSProvidersConfig = (): TTSProvidersConfig =>
+  Object.fromEntries(
+    Object.entries(TTS_PROVIDERS).map(([providerId, provider]) => [
+      providerId,
+      {
+        apiKey: '',
+        baseUrl: '',
+        modelId: provider.defaultModelId,
+        voice: provider.voices[0]?.id ?? 'default',
+        speed: provider.speedRange.default,
+        enabled: true,
+      },
+    ]),
+  );
 
 /**
  * Single shared LLM selection resolver (#580). Given a providers config and
@@ -212,6 +242,25 @@ function stripLegacyServerBaseUrl(state: Partial<SettingsState>): void {
   }
 }
 
+function ensureBuiltInTTSProviders(state: Partial<SettingsState>): void {
+  const current = state.ttsProvidersConfig ?? {};
+  for (const [providerId, provider] of Object.entries(TTS_PROVIDERS)) {
+    const existing = current[providerId];
+    current[providerId] = {
+      apiKey: existing?.apiKey ?? '',
+      baseUrl: existing?.baseUrl ?? '',
+      modelId: existing?.modelId || provider.defaultModelId,
+      voice: existing?.voice || provider.voices[0]?.id || 'default',
+      speed: existing?.speed ?? provider.speedRange.default,
+      enabled: existing?.enabled ?? true,
+    };
+  }
+  state.ttsProvidersConfig = current;
+  if (!state.ttsProviderId || !TTS_PROVIDERS[state.ttsProviderId as keyof typeof TTS_PROVIDERS]) {
+    state.ttsProviderId = 'openai-tts';
+  }
+}
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => {
@@ -223,6 +272,8 @@ export const useSettingsStore = create<SettingsState>()(
         modelId: '',
         thinkingConfigs: {},
         providersConfig: getDefaultProvidersConfig(),
+        ttsProviderId: 'openai-tts',
+        ttsProvidersConfig: getDefaultTTSProvidersConfig(),
 
         // Layout preferences
         sidebarCollapsed: true,
@@ -287,6 +338,19 @@ export const useSettingsStore = create<SettingsState>()(
               ...(nextModel !== state.modelId && { modelId: nextModel }),
             };
           }),
+
+        setTTSProvider: (providerId) => set({ ttsProviderId: providerId }),
+
+        setTTSProviderConfig: (providerId, config) =>
+          set((state) => ({
+            ttsProvidersConfig: {
+              ...state.ttsProvidersConfig,
+              [providerId]: {
+                ...state.ttsProvidersConfig[providerId],
+                ...config,
+              } as TTSProviderSettings,
+            },
+          })),
 
         setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
 
@@ -420,6 +484,7 @@ export const useSettingsStore = create<SettingsState>()(
 
         // Ensure providersConfig has all built-in providers (also in merge below)
         ensureBuiltInProviders(state);
+        ensureBuiltInTTSProviders(state);
         promoteLegacyCustomProviderBaseUrls(state);
 
         // v2 → v3: managed providers no longer expose a base URL to the client;
@@ -430,18 +495,13 @@ export const useSettingsStore = create<SettingsState>()(
           (state as Record<string, unknown>).thinkingConfigs = {};
         }
 
-        // v5: dropped TTS/ASR/PDF/image/video/web-search/agent/playback/editor
-        // fields — none of MAGIC's two-part product (student learn page,
-        // teacher authoring workspace) uses those old-classroom settings.
+        // v5 dropped the old classroom settings. TTS is now reintroduced as a
+        // browser-local configuration in v6; missing values are filled by the
+        // built-in defaults above.
         const stateRecord = state as Record<string, unknown>;
         for (const key of [
-          'ttsModel',
-          'ttsProviderId',
-          'ttsVoice',
-          'ttsSpeed',
           'asrProviderId',
           'asrLanguage',
-          'ttsProvidersConfig',
           'asrProvidersConfig',
           'pdfProviderId',
           'pdfProvidersConfig',
@@ -457,7 +517,6 @@ export const useSettingsStore = create<SettingsState>()(
           'reviewOutlineEnabled',
           'webSearchProviderId',
           'webSearchProvidersConfig',
-          'ttsEnabled',
           'asrEnabled',
           'parallelSceneConcurrency',
           'autoConfigApplied',
@@ -487,6 +546,7 @@ export const useSettingsStore = create<SettingsState>()(
       merge: (persistedState, currentState) => {
         const merged = { ...currentState, ...(persistedState as object) } as Partial<SettingsState>;
         ensureBuiltInProviders(merged);
+        ensureBuiltInTTSProviders(merged);
         promoteLegacyCustomProviderBaseUrls(merged);
         stripLegacyServerBaseUrl(merged);
         merged.thinkingConfigs = pruneThinkingConfigs(merged.thinkingConfigs, merged.providersConfig);

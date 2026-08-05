@@ -11,7 +11,7 @@ import { fixtureScenes } from './fixture';
  *
  * Gated out of production builds — it's a dev-only regression aid, not
  * product surface, and shouldn't be reachable just because someone guesses
- * the URL on a deploy with no ACCESS_CODE set.
+ * the URL on a deploy with no configured account session.
  */
 export default function LectureDemoPage() {
   if (process.env.NODE_ENV === 'production') notFound();

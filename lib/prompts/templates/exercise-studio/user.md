@@ -24,4 +24,8 @@
 
 {{publishedList}}
 
+## EvidenceBundle（只能引用这里列出的 [S#]，为空或 insufficient 时不要编造课程来源）
+
+{{evidenceBundle}}
+
 请输出经过编排的学习路径 JSON。不要输出最终答案或完整解法。

@@ -4,21 +4,17 @@
  * Loads provider configs from YAML (primary) + environment variables (fallback).
  * Keys never leave the server — only provider IDs and metadata are exposed via API.
  *
- * Trimmed from OpenMAIC's original multi-modal version (TTS/ASR/PDF/image/
- * video/web-search sections, ~330 lines) down to LLM only: none of MAGIC's
- * two-part product (student knowledge-point page, teacher authoring
- * workspace) uses voice, document parsing, image/video generation, or web
- * search, and the client-side settings UI for all of those was removed in
- * an earlier pass. Keeping the scaffolding would have implied capabilities
- * the product doesn't have.
+ * The LLM and TTS sections intentionally share one server-side configuration
+ * boundary. API keys and private base URLs never enter the browser bundle;
+ * the client receives only provider IDs and operator-approved model lists.
  */
 
-import fs from 'fs';
-import path from 'path';
-import yaml from 'js-yaml';
-import { createLogger } from '@/lib/logger';
+import fs from "fs";
+import path from "path";
+import yaml from "js-yaml";
+import { createLogger } from "@/lib/logger";
 
-const log = createLogger('ServerProviderConfig');
+const log = createLogger("ServerProviderConfig");
 
 // ---------------------------------------------------------------------------
 // Types
@@ -33,6 +29,7 @@ interface ServerProviderEntry {
 
 interface ServerConfig {
   providers: Record<string, ServerProviderEntry>;
+  tts: Record<string, ServerProviderEntry>;
 }
 
 // ---------------------------------------------------------------------------
@@ -40,25 +37,36 @@ interface ServerConfig {
 // ---------------------------------------------------------------------------
 
 const LLM_ENV_MAP: Record<string, string> = {
-  OPENAI: 'openai',
-  AZURE_OPENAI: 'azure',
-  ANTHROPIC: 'anthropic',
-  GOOGLE: 'google',
-  DEEPSEEK: 'deepseek',
-  QWEN: 'qwen',
-  KIMI: 'kimi',
-  MINIMAX: 'minimax',
-  GLM: 'glm',
-  SILICONFLOW: 'siliconflow',
-  DOUBAO: 'doubao',
-  OPENROUTER: 'openrouter',
-  GROK: 'grok',
-  TENCENT: 'tencent-hunyuan',
-  TENCENT_HUNYUAN: 'tencent-hunyuan',
-  XIAOMI: 'xiaomi',
-  MIMO: 'xiaomi',
-  OLLAMA: 'ollama',
-  LEMONADE: 'lemonade',
+  OPENAI: "openai",
+  AZURE_OPENAI: "azure",
+  ANTHROPIC: "anthropic",
+  GOOGLE: "google",
+  DEEPSEEK: "deepseek",
+  QWEN: "qwen",
+  KIMI: "kimi",
+  MINIMAX: "minimax",
+  GLM: "glm",
+  SILICONFLOW: "siliconflow",
+  DOUBAO: "doubao",
+  OPENROUTER: "openrouter",
+  GROK: "grok",
+  TENCENT: "tencent-hunyuan",
+  TENCENT_HUNYUAN: "tencent-hunyuan",
+  XIAOMI: "xiaomi",
+  MIMO: "xiaomi",
+  OLLAMA: "ollama",
+  LEMONADE: "lemonade",
+};
+
+const TTS_ENV_MAP: Record<string, string> = {
+  TTS_OPENAI: "openai-tts",
+  TTS_QWEN: "qwen-tts",
+  TTS_GLM: "glm-tts",
+  TTS_MINIMAX: "minimax-tts",
+  TTS_DOUBAO: "doubao-tts",
+  TTS_VOXCPM: "voxcpm-tts",
+  TTS_LEMONADE: "lemonade-tts",
+  TTS_XIAOMI: "xiaomi-tts",
 };
 
 // ---------------------------------------------------------------------------
@@ -67,15 +75,16 @@ const LLM_ENV_MAP: Record<string, string> = {
 
 type YamlData = Partial<{
   providers: Record<string, Partial<ServerProviderEntry>>;
+  tts: Record<string, Partial<ServerProviderEntry>>;
 }>;
 
 function loadYamlFile(filename: string): YamlData {
   try {
     const filePath = path.join(process.cwd(), filename);
     if (!fs.existsSync(filePath)) return {};
-    const raw = fs.readFileSync(filePath, 'utf-8');
+    const raw = fs.readFileSync(filePath, "utf-8");
     const parsed = yaml.load(raw) as Record<string, unknown> | null;
-    if (!parsed || typeof parsed !== 'object') return {};
+    if (!parsed || typeof parsed !== "object") return {};
     return parsed as YamlData;
   } catch (e) {
     log.warn(`[ServerProviderConfig] Failed to load ${filename}:`, e);
@@ -103,7 +112,7 @@ function loadEnvSection(
     for (const [id, entry] of Object.entries(yamlSection)) {
       if (entry?.apiKey || (entry?.baseUrl && keylessProviders.has(id))) {
         result[id] = {
-          apiKey: entry.apiKey || '',
+          apiKey: entry.apiKey || "",
           baseUrl: entry.baseUrl,
           models: entry.models,
           proxy: entry.proxy,
@@ -119,7 +128,7 @@ function loadEnvSection(
     const envModelsStr = process.env[`${prefix}_MODELS`];
     const envModels = envModelsStr
       ? envModelsStr
-          .split(',')
+          .split(",")
           .map((m) => m.trim())
           .filter(Boolean)
       : undefined;
@@ -133,9 +142,10 @@ function loadEnvSection(
     }
 
     // Activate on API key, or base URL alone for keyless providers (e.g. Ollama)
-    if (!(envApiKey || (envBaseUrl && keylessProviders.has(providerId)))) continue;
+    if (!(envApiKey || (envBaseUrl && keylessProviders.has(providerId))))
+      continue;
     result[providerId] = {
-      apiKey: envApiKey || '',
+      apiKey: envApiKey || "",
       baseUrl: envBaseUrl,
       models: envModels,
     };
@@ -148,7 +158,7 @@ function loadEnvSection(
 // Module-level cache (process singleton)
 // ---------------------------------------------------------------------------
 
-const DEFAULT_FILENAME = 'server-providers.yml';
+const DEFAULT_FILENAME = "server-providers.yml";
 
 /** Cache keyed by YAML filename (empty string = default file). */
 const _configs: Map<string, ServerConfig> = new Map();
@@ -156,7 +166,10 @@ const _configs: Map<string, ServerConfig> = new Map();
 function buildConfig(yamlData: YamlData): ServerConfig {
   return {
     providers: loadEnvSection(LLM_ENV_MAP, yamlData.providers, {
-      keylessProviders: new Set(['ollama', 'lemonade']),
+      keylessProviders: new Set(["ollama", "lemonade"]),
+    }),
+    tts: loadEnvSection(TTS_ENV_MAP, yamlData.tts, {
+      keylessProviders: new Set(["voxcpm-tts", "lemonade-tts"]),
     }),
   };
 }
@@ -164,18 +177,26 @@ function buildConfig(yamlData: YamlData): ServerConfig {
 function logConfig(config: ServerConfig, label: string): void {
   const count = Object.keys(config.providers).length;
   if (count > 0) {
-    log.info(`[ServerProviderConfig] Loaded (${label}): ${count} LLM providers`);
+    log.info(
+      `[ServerProviderConfig] Loaded (${label}): ${count} LLM providers`,
+    );
+  }
+  const ttsCount = Object.keys(config.tts).length;
+  if (ttsCount > 0) {
+    log.info(
+      `[ServerProviderConfig] Loaded (${label}): ${ttsCount} TTS providers`,
+    );
   }
 }
 
 function getConfig(): ServerConfig {
-  const cached = _configs.get('');
+  const cached = _configs.get("");
   if (cached) return cached;
 
   const yamlData = loadYamlFile(DEFAULT_FILENAME);
   const config = buildConfig(yamlData);
   logConfig(config, DEFAULT_FILENAME);
-  _configs.set('', config);
+  _configs.set("", config);
   return config;
 }
 
@@ -190,7 +211,10 @@ function getConfig(): ServerConfig {
 // ---------------------------------------------------------------------------
 
 /** Whether the operator configured this LLM provider. */
-export function isServerConfiguredProvider(section: 'providers', providerId: string): boolean {
+export function isServerConfiguredProvider(
+  section: "providers" | "tts",
+  providerId: string,
+): boolean {
   return !!getConfig()[section][providerId];
 }
 
@@ -204,7 +228,8 @@ export function getServerProviders(): Record<string, { models?: string[] }> {
   const result: Record<string, { models?: string[] }> = {};
   for (const [id, entry] of Object.entries(cfg.providers)) {
     result[id] = {};
-    if (entry.models && entry.models.length > 0) result[id].models = entry.models;
+    if (entry.models && entry.models.length > 0)
+      result[id].models = entry.models;
   }
   return result;
 }
@@ -212,12 +237,15 @@ export function getServerProviders(): Record<string, { models?: string[] }> {
 /** Resolve API key. Managed provider ⇒ server key; otherwise client key. */
 export function resolveApiKey(providerId: string, clientKey?: string): string {
   const entry = getConfig().providers[providerId];
-  if (entry) return entry.apiKey || ''; // managed: server key is authoritative
-  return clientKey || ''; // unmanaged: client-supplied key only
+  if (entry) return entry.apiKey || ""; // managed: server key is authoritative
+  return clientKey || ""; // unmanaged: client-supplied key only
 }
 
 /** Resolve base URL. Managed provider ⇒ server URL; otherwise client URL. */
-export function resolveBaseUrl(providerId: string, clientBaseUrl?: string): string | undefined {
+export function resolveBaseUrl(
+  providerId: string,
+  clientBaseUrl?: string,
+): string | undefined {
   const entry = getConfig().providers[providerId];
   if (entry) return entry.baseUrl; // managed: server base URL is authoritative
   return clientBaseUrl; // unmanaged: client-supplied base URL only
@@ -226,4 +254,39 @@ export function resolveBaseUrl(providerId: string, clientBaseUrl?: string): stri
 /** Resolve proxy URL for a provider (server config only) */
 export function resolveProxy(providerId: string): string | undefined {
   return getConfig().providers[providerId]?.proxy;
+}
+
+/** Public metadata for configured TTS providers. Credentials and URLs stay server-side. */
+export function getServerTTSProviders(): Record<
+  string,
+  { models?: string[]; managed: true }
+> {
+  const result: Record<string, { models?: string[]; managed: true }> = {};
+  for (const [id, entry] of Object.entries(getConfig().tts)) {
+    result[id] = { managed: true };
+    if (entry.models && entry.models.length > 0)
+      result[id].models = entry.models;
+  }
+  return result;
+}
+
+export function resolveTTSApiKey(providerId: string): string {
+  return getConfig().tts[providerId]?.apiKey || "";
+}
+
+export function resolveTTSBaseUrl(providerId: string): string | undefined {
+  return getConfig().tts[providerId]?.baseUrl;
+}
+
+export function resolveTTSModel(
+  providerId: string,
+  requestedModel?: string,
+): string | undefined {
+  const configured = getConfig().tts[providerId]?.models;
+  if (configured && configured.length > 0) {
+    return configured.includes(requestedModel || "")
+      ? requestedModel
+      : configured[0];
+  }
+  return requestedModel;
 }

@@ -1,6 +1,11 @@
 import { getDb } from '@/lib/db';
 import { ensureKnowledgePointsSeeded } from '@/lib/kp/store';
 import { DEFAULT_CLASS_ID } from '@/lib/students/store';
+import {
+  listAttributionsForSubmission,
+  toPublicErrorAttribution,
+} from '@/lib/personalization/store';
+import type { PublicErrorAttribution } from '@/lib/personalization/types';
 
 /** Class-level rollups behind /teach/class. */
 
@@ -161,20 +166,82 @@ export interface SubmissionRow {
   totalCases: number;
   code: string;
   createdAt: number;
+  attribution: PublicErrorAttribution | null;
+  attributionHistory: PublicErrorAttribution[];
+  feedbackCount: number;
 }
 
 export function listSubmissionsForKp(kpId: string, limit = 200): SubmissionRow[] {
-  return getDb()
+  const rows = getDb()
     .prepare(
       `SELECT c.id, c.student_id AS studentId, s.student_no AS studentNo,
               s.display_name AS displayName, c.verdict,
               c.passed_cases AS passedCases, c.total_cases AS totalCases,
-              c.code, c.created_at AS createdAt
+              c.code, c.created_at AS createdAt,
+              ea.id AS attributionId, ea.error_code AS attributionErrorCode,
+              ea.concept_id AS attributionConceptId, ea.confidence AS attributionConfidence,
+              ea.source AS attributionSource, ea.explanation AS attributionExplanation,
+              ea.status AS attributionStatus, ea.created_at AS attributionCreatedAt,
+              ea.reviewed_at AS attributionReviewedAt, ea.version AS attributionVersion,
+              COALESCE(feedback.feedbackCount, 0) AS feedbackCount
          FROM code_submissions c
          JOIN students s ON s.id = c.student_id
+         LEFT JOIN error_attributions ea ON ea.id = (
+           SELECT latest.id FROM error_attributions latest
+            WHERE latest.submission_id = c.id AND latest.status != 'superseded'
+            ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
+         )
+         LEFT JOIN (
+           SELECT attribution_id, COUNT(*) AS feedbackCount
+             FROM error_attribution_feedback GROUP BY attribution_id
+         ) feedback ON feedback.attribution_id = ea.id
         WHERE c.kp_id = ?
         ORDER BY c.created_at DESC, c.rowid DESC
         LIMIT ?`,
     )
-    .all(kpId, limit) as SubmissionRow[];
+    .all(kpId, limit) as Array<SubmissionRow & {
+      attributionId: string | null;
+      attributionErrorCode: string | null;
+      attributionConceptId: string | null;
+      attributionConfidence: number | null;
+      attributionSource: PublicErrorAttribution['source'] | null;
+      attributionExplanation: string | null;
+      attributionStatus: PublicErrorAttribution['status'] | null;
+      attributionCreatedAt: number | null;
+      attributionReviewedAt: number | null;
+      attributionVersion: number | null;
+      feedbackCount: number;
+    }>;
+  return rows.map((row) => ({
+      id: row.id,
+      studentId: row.studentId,
+      studentNo: row.studentNo,
+      displayName: row.displayName,
+      verdict: row.verdict,
+      passedCases: row.passedCases,
+      totalCases: row.totalCases,
+      code: row.code,
+    createdAt: row.createdAt,
+    feedbackCount: row.feedbackCount,
+    attributionHistory: listAttributionsForSubmission(row.id)
+      .map(toPublicErrorAttribution)
+      .filter((item): item is PublicErrorAttribution => item !== null),
+    attribution: row.attributionId
+        ? {
+            id: row.attributionId,
+            submissionId: row.id,
+            errorCode: row.attributionErrorCode ?? '',
+            conceptId: row.attributionConceptId ?? '',
+            secondaryConceptIds: [],
+            confidence: row.attributionConfidence ?? 0,
+            evidenceReferences: [],
+            source: row.attributionSource ?? 'rule',
+            explanation: row.attributionExplanation ?? '',
+            status: row.attributionStatus ?? 'proposed',
+            createdAt: row.attributionCreatedAt ?? row.createdAt,
+            reviewedAt: row.attributionReviewedAt,
+            version: row.attributionVersion ?? 1,
+          }
+        : null,
+    }));
 }

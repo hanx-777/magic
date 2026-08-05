@@ -20,4 +20,8 @@
 
 {{publishedList}}
 
+## EvidenceBundle（只能引用这里列出的 [S#]，为空或 insufficient 时不要编造课程来源）
+
+{{evidenceBundle}}
+
 按 system 里定义的 JSON 结构输出第一层讲解。

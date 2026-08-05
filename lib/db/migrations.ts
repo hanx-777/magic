@@ -368,6 +368,534 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE explain_requests ADD COLUMN local_passed_at INTEGER;
     `,
   },
+  {
+    version: 12,
+    name: "structured_knowledge_taxonomy",
+    up: `
+      CREATE TABLE course_modules (
+        id           TEXT PRIMARY KEY,
+        title        TEXT NOT NULL,
+        description  TEXT NOT NULL,
+        aliases      TEXT NOT NULL,
+        sort_order   INTEGER NOT NULL,
+        status       TEXT NOT NULL CHECK (status IN ('draft','published','archived')),
+        UNIQUE (title)
+      );
+
+      CREATE TABLE knowledge_concepts (
+        id                  TEXT PRIMARY KEY,
+        title               TEXT NOT NULL,
+        description         TEXT NOT NULL,
+        module_id           TEXT NOT NULL REFERENCES course_modules(id) ON DELETE RESTRICT,
+        difficulty          INTEGER NOT NULL CHECK (difficulty BETWEEN 1 AND 5),
+        learning_objectives TEXT NOT NULL,
+        aliases             TEXT NOT NULL,
+        status              TEXT NOT NULL CHECK (status IN ('draft','published','archived')),
+        version             INTEGER NOT NULL,
+        created_at          INTEGER NOT NULL,
+        updated_at          INTEGER NOT NULL,
+        UNIQUE (module_id, title)
+      );
+      CREATE INDEX idx_kc_module ON knowledge_concepts(module_id, status, difficulty);
+
+      CREATE TABLE concept_prerequisites (
+        concept_id       TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        prerequisite_id  TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        PRIMARY KEY (concept_id, prerequisite_id),
+        CHECK (concept_id != prerequisite_id)
+      );
+      CREATE INDEX idx_cp_prerequisite ON concept_prerequisites(prerequisite_id);
+
+      CREATE TABLE knowledge_point_concepts (
+        kp_id       TEXT NOT NULL REFERENCES knowledge_points(id) ON DELETE RESTRICT,
+        concept_id  TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        sort_order  INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (kp_id, concept_id)
+      );
+      CREATE INDEX idx_kpc_concept ON knowledge_point_concepts(concept_id);
+
+      CREATE TABLE assessment_concept_tags (
+        kp_id                TEXT NOT NULL REFERENCES knowledge_points(id) ON DELETE RESTRICT,
+        assessment_type      TEXT NOT NULL CHECK (assessment_type IN ('concept_question','code_exercise')),
+        assessment_id        TEXT NOT NULL,
+        concept_id           TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        weight               REAL NOT NULL CHECK (weight > 0),
+        evidence_type        TEXT NOT NULL CHECK (evidence_type IN ('recall','comprehension','application','analysis','debugging')),
+        expected_difficulty  INTEGER NOT NULL CHECK (expected_difficulty BETWEEN 1 AND 5),
+        PRIMARY KEY (kp_id, assessment_type, assessment_id, concept_id)
+      );
+      CREATE INDEX idx_act_concept ON assessment_concept_tags(concept_id);
+      CREATE INDEX idx_act_assessment ON assessment_concept_tags(kp_id, assessment_type, assessment_id);
+
+      CREATE TABLE error_taxonomy (
+        id          TEXT PRIMARY KEY,
+        title       TEXT NOT NULL,
+        description TEXT NOT NULL,
+        status      TEXT NOT NULL CHECK (status IN ('draft','published','archived')),
+        version     INTEGER NOT NULL,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+      );
+
+      CREATE TABLE error_concept_mappings (
+        error_id    TEXT NOT NULL REFERENCES error_taxonomy(id) ON DELETE RESTRICT,
+        concept_id  TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        PRIMARY KEY (error_id, concept_id)
+      );
+      CREATE INDEX idx_ecm_concept ON error_concept_mappings(concept_id);
+    `,
+  },
+  {
+    version: 13,
+    name: "course_knowledge_base_and_evidence",
+    up: `
+      CREATE TABLE source_records (
+        id                      TEXT PRIMARY KEY,
+        title                   TEXT NOT NULL,
+        author_or_organization  TEXT,
+        edition                 TEXT,
+        publisher               TEXT,
+        year                    INTEGER,
+        chapter                 TEXT,
+        section                 TEXT,
+        page_start              INTEGER,
+        page_end                INTEGER,
+        source_type             TEXT NOT NULL CHECK (source_type IN ('textbook_excerpt','teacher_material','course_standard','organization_material','open_education_resource','demo')),
+        copyright_status        TEXT NOT NULL CHECK (copyright_status IN ('unknown','team_owned','licensed','open','public_domain','permission_granted')),
+        review_status           TEXT NOT NULL CHECK (review_status IN ('draft','pending_review','approved','published','archived')),
+        reviewer                TEXT,
+        imported_at             INTEGER NOT NULL,
+        updated_at              INTEGER NOT NULL,
+        version                 INTEGER NOT NULL,
+        current_revision_id     TEXT,
+        published_revision_id   TEXT,
+        archived_at             INTEGER,
+        document_checksum       TEXT NOT NULL UNIQUE,
+        CHECK (page_start IS NULL OR page_start > 0),
+        CHECK (page_end IS NULL OR page_end >= page_start)
+      );
+      CREATE INDEX idx_sr_status ON source_records(review_status, updated_at DESC);
+      CREATE INDEX idx_sr_type ON source_records(source_type, copyright_status);
+
+      CREATE TABLE source_revisions (
+        id                TEXT PRIMARY KEY,
+        source_id         TEXT NOT NULL REFERENCES source_records(id) ON DELETE RESTRICT,
+        version           INTEGER NOT NULL,
+        content           TEXT NOT NULL,
+        content_checksum  TEXT NOT NULL,
+        status            TEXT NOT NULL CHECK (status IN ('draft','pending_review','approved','published','superseded')),
+        created_at        INTEGER NOT NULL,
+        reviewed_at       INTEGER,
+        published_at      INTEGER,
+        UNIQUE (source_id, version)
+      );
+      CREATE INDEX idx_srev_source ON source_revisions(source_id, version DESC);
+      CREATE UNIQUE INDEX idx_srev_checksum ON source_revisions(source_id, content_checksum);
+
+      CREATE TABLE knowledge_chunks (
+        id                TEXT PRIMARY KEY,
+        source_id         TEXT NOT NULL REFERENCES source_records(id) ON DELETE RESTRICT,
+        revision_id       TEXT NOT NULL REFERENCES source_revisions(id) ON DELETE RESTRICT,
+        text              TEXT NOT NULL,
+        heading_path      TEXT NOT NULL,
+        token_count       INTEGER NOT NULL,
+        checksum          TEXT NOT NULL,
+        embedding_status  TEXT NOT NULL CHECK (embedding_status IN ('not_requested','pending','embedded','failed')),
+        version           INTEGER NOT NULL,
+        is_current        INTEGER NOT NULL DEFAULT 0 CHECK (is_current IN (0,1)),
+        created_at        INTEGER NOT NULL,
+        UNIQUE (revision_id, checksum)
+      );
+      CREATE INDEX idx_kchunk_source ON knowledge_chunks(source_id, is_current);
+      CREATE INDEX idx_kchunk_checksum ON knowledge_chunks(checksum);
+
+      CREATE TABLE knowledge_chunk_concepts (
+        chunk_id    TEXT NOT NULL REFERENCES knowledge_chunks(id) ON DELETE RESTRICT,
+        concept_id  TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        PRIMARY KEY (chunk_id, concept_id)
+      );
+      CREATE INDEX idx_kcc_concept ON knowledge_chunk_concepts(concept_id);
+
+      CREATE VIRTUAL TABLE knowledge_chunk_fts USING fts5(
+        chunk_id UNINDEXED,
+        source_id UNINDEXED,
+        revision_id UNINDEXED,
+        text,
+        heading_path,
+        tokenize = 'trigram'
+      );
+
+      CREATE TABLE evidence_bundles (
+        id          TEXT PRIMARY KEY,
+        purpose     TEXT NOT NULL CHECK (purpose IN ('kp_generation','concept_analysis','teacher_advice','exercise_explain','exercise_solution','exercise_followup','code_diagnosis')),
+        query       TEXT NOT NULL,
+        status      TEXT NOT NULL CHECK (status IN ('sufficient','insufficient')),
+        created_at  INTEGER NOT NULL
+      );
+
+      CREATE TABLE evidence_source_items (
+        bundle_id   TEXT NOT NULL REFERENCES evidence_bundles(id) ON DELETE RESTRICT,
+        label       TEXT NOT NULL,
+        chunk_id    TEXT NOT NULL REFERENCES knowledge_chunks(id) ON DELETE RESTRICT,
+        source_id   TEXT NOT NULL REFERENCES source_records(id) ON DELETE RESTRICT,
+        score       REAL NOT NULL,
+        excerpt     TEXT NOT NULL,
+        metadata    TEXT NOT NULL,
+        concept_ids TEXT NOT NULL,
+        PRIMARY KEY (bundle_id, label),
+        UNIQUE (bundle_id, chunk_id)
+      );
+      CREATE INDEX idx_esi_chunk ON evidence_source_items(chunk_id);
+
+      CREATE TABLE evidence_execution_items (
+        bundle_id  TEXT NOT NULL REFERENCES evidence_bundles(id) ON DELETE RESTRICT,
+        label      TEXT NOT NULL,
+        summary    TEXT NOT NULL,
+        payload    TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (bundle_id, label)
+      );
+
+      ALTER TABLE generation_tasks ADD COLUMN evidence_bundle_id TEXT REFERENCES evidence_bundles(id) ON DELETE SET NULL;
+      ALTER TABLE knowledge_points ADD COLUMN attribution TEXT CHECK (attribution IS NULL OR attribution IN ('legacy','model_generated','teacher_authored','teacher_modified'));
+      ALTER TABLE knowledge_points ADD COLUMN evidence_bundle_id TEXT REFERENCES evidence_bundles(id) ON DELETE SET NULL;
+      ALTER TABLE knowledge_points ADD COLUMN generation_task_id TEXT REFERENCES generation_tasks(id) ON DELETE SET NULL;
+      ALTER TABLE explain_turns ADD COLUMN evidence_bundle_id TEXT REFERENCES evidence_bundles(id) ON DELETE SET NULL;
+      ALTER TABLE explain_artifacts ADD COLUMN evidence_bundle_id TEXT REFERENCES evidence_bundles(id) ON DELETE SET NULL;
+    `,
+  },
+  {
+    version: 14,
+    name: "explainable_knowledge_tracking",
+    up: `
+      CREATE TABLE learning_evidence_events (
+        id                   TEXT PRIMARY KEY,
+        student_id           TEXT NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+        concept_id           TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        source_type          TEXT NOT NULL CHECK (source_type IN (
+          'knowledge_point','concept_answer','code_submission','explain_event','system_review'
+        )),
+        source_id            TEXT NOT NULL,
+        event_type           TEXT NOT NULL CHECK (event_type IN (
+          'lecture_started','lecture_completed','concept_attempt','code_submission',
+          'code_test_passed','code_test_failed','hint_viewed','solution_viewed',
+          'error_attributed','review_completed'
+        )),
+        correctness          INTEGER CHECK (correctness IS NULL OR correctness IN (0,1)),
+        score                REAL CHECK (score IS NULL OR (score >= 0 AND score <= 1)),
+        difficulty           INTEGER CHECK (difficulty IS NULL OR difficulty BETWEEN 1 AND 5),
+        independence_level   TEXT NOT NULL CHECK (independence_level IN (
+          'independent','hint_1','hint_2','hint_3_plus','solution_exposed','unknown'
+        )),
+        occurred_at          INTEGER NOT NULL,
+        metadata             TEXT NOT NULL CHECK (json_valid(metadata)),
+        idempotency_key      TEXT NOT NULL,
+        created_at           INTEGER NOT NULL,
+        UNIQUE (student_id, idempotency_key)
+      );
+      CREATE INDEX idx_lee_student_concept
+        ON learning_evidence_events(student_id, concept_id, occurred_at, id);
+      CREATE INDEX idx_lee_source
+        ON learning_evidence_events(source_type, source_id);
+
+      CREATE TABLE concept_mastery_states (
+        student_id          TEXT NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+        concept_id          TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        mastery             REAL NOT NULL CHECK (mastery >= 0 AND mastery <= 100),
+        confidence          REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+        evidence_count      INTEGER NOT NULL CHECK (evidence_count >= 0),
+        status              TEXT NOT NULL CHECK (status IN (
+          'unstarted','learning','weak','proficient','mastered'
+        )),
+        last_evidence_at    INTEGER,
+        updated_at          INTEGER NOT NULL,
+        version             INTEGER NOT NULL CHECK (version >= 1),
+        algorithm_version   TEXT NOT NULL,
+        PRIMARY KEY (student_id, concept_id)
+      );
+      CREATE INDEX idx_cms_concept_status
+        ON concept_mastery_states(concept_id, status, mastery);
+
+      CREATE TABLE mastery_change_logs (
+        id                   TEXT PRIMARY KEY,
+        student_id           TEXT NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+        concept_id           TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        evidence_event_id    TEXT NOT NULL REFERENCES learning_evidence_events(id) ON DELETE RESTRICT,
+        before_mastery       REAL NOT NULL CHECK (before_mastery >= 0 AND before_mastery <= 100),
+        after_mastery        REAL NOT NULL CHECK (after_mastery >= 0 AND after_mastery <= 100),
+        before_confidence    REAL NOT NULL CHECK (before_confidence >= 0 AND before_confidence <= 1),
+        after_confidence     REAL NOT NULL CHECK (after_confidence >= 0 AND after_confidence <= 1),
+        before_status        TEXT NOT NULL CHECK (before_status IN ('unstarted','learning','weak','proficient','mastered')),
+        after_status         TEXT NOT NULL CHECK (after_status IN ('unstarted','learning','weak','proficient','mastered')),
+        reason_code           TEXT NOT NULL,
+        algorithm_version    TEXT NOT NULL,
+        occurred_at          INTEGER NOT NULL,
+        created_at           INTEGER NOT NULL,
+        UNIQUE (student_id, concept_id, evidence_event_id, algorithm_version)
+      );
+      CREATE INDEX idx_mcl_student_concept
+        ON mastery_change_logs(student_id, concept_id, occurred_at, id);
+
+      CREATE TABLE knowledge_tracking_backfill_runs (
+        id                  TEXT PRIMARY KEY,
+        scope               TEXT NOT NULL,
+        source_version      TEXT NOT NULL,
+        algorithm_version   TEXT NOT NULL,
+        status              TEXT NOT NULL CHECK (status IN ('running','completed','failed')),
+        started_at          INTEGER NOT NULL,
+        completed_at        INTEGER,
+        events_created      INTEGER NOT NULL DEFAULT 0 CHECK (events_created >= 0),
+        unmapped_count      INTEGER NOT NULL DEFAULT 0 CHECK (unmapped_count >= 0),
+        error_message       TEXT
+      );
+
+      CREATE TABLE knowledge_tracking_unmapped_records (
+        id                   TEXT PRIMARY KEY,
+        student_id           TEXT REFERENCES students(id) ON DELETE RESTRICT,
+        source_type          TEXT NOT NULL,
+        source_id            TEXT NOT NULL,
+        reason_code          TEXT NOT NULL,
+        details              TEXT NOT NULL CHECK (json_valid(details)),
+        idempotency_key      TEXT NOT NULL UNIQUE,
+        created_at           INTEGER NOT NULL,
+        resolved_at          INTEGER
+      );
+      CREATE INDEX idx_ktur_source
+        ON knowledge_tracking_unmapped_records(source_type, source_id, resolved_at);
+    `,
+  },
+  {
+    version: 15,
+    name: "execution_attribution_and_learning_actions",
+    up: `
+      CREATE TABLE error_attributions (
+        id                    TEXT PRIMARY KEY,
+        submission_id         TEXT NOT NULL REFERENCES code_submissions(id) ON DELETE RESTRICT,
+        student_id            TEXT NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+        error_code            TEXT NOT NULL REFERENCES error_taxonomy(id) ON DELETE RESTRICT,
+        concept_id            TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        confidence            REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+        evidence              TEXT NOT NULL CHECK (json_valid(evidence)),
+        evidence_bundle_id    TEXT REFERENCES evidence_bundles(id) ON DELETE RESTRICT,
+        evidence_references   TEXT NOT NULL CHECK (json_valid(evidence_references)),
+        source                TEXT NOT NULL CHECK (source IN ('deterministic','rule','llm','teacher')),
+        explanation           TEXT NOT NULL,
+        status                TEXT NOT NULL CHECK (status IN ('proposed','active','superseded','rejected')),
+        supersedes_id         TEXT REFERENCES error_attributions(id) ON DELETE RESTRICT,
+        created_at            INTEGER NOT NULL,
+        reviewed_at           INTEGER,
+        reviewer              TEXT,
+        version               INTEGER NOT NULL CHECK (version >= 1)
+      );
+      CREATE INDEX idx_ea_submission ON error_attributions(submission_id, created_at);
+      CREATE INDEX idx_ea_student_concept ON error_attributions(student_id, concept_id, created_at);
+      CREATE UNIQUE INDEX idx_ea_one_active_submission
+        ON error_attributions(submission_id)
+        WHERE status = 'active';
+
+      CREATE TABLE error_attribution_secondary_concepts (
+        attribution_id  TEXT NOT NULL REFERENCES error_attributions(id) ON DELETE RESTRICT,
+        concept_id      TEXT NOT NULL REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        sort_order      INTEGER NOT NULL CHECK (sort_order >= 0),
+        PRIMARY KEY (attribution_id, concept_id)
+      );
+
+      CREATE TABLE error_attribution_feedback (
+        attribution_id  TEXT NOT NULL REFERENCES error_attributions(id) ON DELETE RESTRICT,
+        student_id      TEXT NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+        feedback_type   TEXT NOT NULL CHECK (feedback_type IN ('inaccurate')),
+        note            TEXT,
+        created_at      INTEGER NOT NULL,
+        PRIMARY KEY (attribution_id, student_id)
+      );
+
+      ALTER TABLE learning_evidence_events
+        ADD COLUMN error_attribution_id TEXT REFERENCES error_attributions(id) ON DELETE RESTRICT;
+      CREATE INDEX idx_lee_attribution ON learning_evidence_events(error_attribution_id);
+
+      CREATE TABLE next_learning_action_sets (
+        id              TEXT PRIMARY KEY,
+        student_id      TEXT NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+        submission_id   TEXT NOT NULL REFERENCES code_submissions(id) ON DELETE RESTRICT,
+        attribution_id  TEXT REFERENCES error_attributions(id) ON DELETE RESTRICT,
+        input_snapshot  TEXT NOT NULL CHECK (json_valid(input_snapshot)),
+        created_at      INTEGER NOT NULL,
+        status          TEXT NOT NULL CHECK (status IN ('active','superseded','completed'))
+      );
+      CREATE INDEX idx_nlas_student ON next_learning_action_sets(student_id, created_at DESC);
+
+      CREATE TABLE next_learning_actions (
+        set_id            TEXT NOT NULL REFERENCES next_learning_action_sets(id) ON DELETE RESTRICT,
+        rank              INTEGER NOT NULL CHECK (rank BETWEEN 0 AND 2),
+        action_type       TEXT NOT NULL CHECK (action_type IN (
+          'review-lecture','concept-check','guided-example','easier-code-task',
+          'similar-code-task','prerequisite-review','spaced-review','ask-teacher'
+        )),
+        target_kp_id      TEXT,
+        target_concept_id TEXT REFERENCES knowledge_concepts(id) ON DELETE RESTRICT,
+        reason_code       TEXT NOT NULL,
+        why               TEXT NOT NULL,
+        href              TEXT,
+        status             TEXT NOT NULL CHECK (status IN ('active','completed','dismissed')),
+        completed_at      INTEGER,
+        PRIMARY KEY (set_id, rank)
+      );
+    `,
+  },
+  {
+    version: 16,
+    name: "persist_submission_evidence_and_action_modules",
+    up: `
+      ALTER TABLE code_submissions
+        ADD COLUMN evidence_bundle_id TEXT REFERENCES evidence_bundles(id) ON DELETE RESTRICT;
+      CREATE INDEX idx_cs_evidence_bundle ON code_submissions(evidence_bundle_id);
+
+      ALTER TABLE evidence_source_items
+        ADD COLUMN heading_path TEXT NOT NULL DEFAULT '[]'
+          CHECK (json_valid(heading_path));
+      UPDATE evidence_source_items
+         SET heading_path = COALESCE(
+           (SELECT kc.heading_path
+              FROM knowledge_chunks kc
+             WHERE kc.id = evidence_source_items.chunk_id),
+           '[]'
+         );
+
+      ALTER TABLE next_learning_actions
+        ADD COLUMN target_module TEXT NOT NULL DEFAULT 'lecture'
+          CHECK (target_module IN ('lecture','concept-check','exercise'));
+      UPDATE next_learning_actions
+         SET target_module = CASE action_type
+           WHEN 'concept-check' THEN 'concept-check'
+           WHEN 'easier-code-task' THEN 'exercise'
+           WHEN 'similar-code-task' THEN 'exercise'
+           ELSE 'lecture'
+         END;
+    `,
+  },
+  {
+    version: 17,
+    name: "user_accounts",
+    up: `
+      CREATE TABLE user_accounts (
+        id            TEXT PRIMARY KEY,
+        username      TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        password_hash TEXT,
+        role          TEXT NOT NULL CHECK (role IN ('teacher','student')),
+        student_id    TEXT UNIQUE REFERENCES students(id) ON DELETE RESTRICT,
+        disabled_at   INTEGER,
+        created_at    INTEGER NOT NULL,
+        updated_at    INTEGER NOT NULL,
+        last_login_at INTEGER,
+        CHECK (
+          (role = 'student' AND student_id IS NOT NULL)
+          OR (role = 'teacher' AND student_id IS NULL)
+        )
+      );
+      CREATE INDEX idx_user_accounts_role
+        ON user_accounts(role, disabled_at);
+    `,
+  },
+  {
+    version: 18,
+    name: "registration_sessions_and_login_limits",
+    up: `
+      CREATE TABLE auth_sessions (
+        id            TEXT PRIMARY KEY,
+        account_id    TEXT NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
+        token_hash    TEXT NOT NULL UNIQUE,
+        created_at    INTEGER NOT NULL,
+        expires_at    INTEGER NOT NULL,
+        last_seen_at  INTEGER NOT NULL,
+        revoked_at    INTEGER,
+        user_agent    TEXT,
+        ip_address    TEXT
+      );
+      CREATE INDEX idx_auth_sessions_account
+        ON auth_sessions(account_id, revoked_at, expires_at);
+      CREATE INDEX idx_auth_sessions_expiry
+        ON auth_sessions(expires_at);
+
+      CREATE TABLE registration_invites (
+        id            TEXT PRIMARY KEY,
+        student_id    TEXT NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+        created_by    TEXT NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
+        code_hash     TEXT NOT NULL UNIQUE,
+        created_at    INTEGER NOT NULL,
+        expires_at    INTEGER NOT NULL,
+        consumed_at   INTEGER
+      );
+      CREATE INDEX idx_registration_invites_student
+        ON registration_invites(student_id, consumed_at, expires_at);
+
+      CREATE TABLE auth_login_attempts (
+        attempt_key     TEXT PRIMARY KEY,
+        failure_count   INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
+        first_failed_at INTEGER NOT NULL,
+        locked_until    INTEGER,
+        updated_at      INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    version: 19,
+    name: "reset_legacy_credentials_for_database_accounts",
+    up: `
+      -- Reset authentication credentials only. Student rows and all learning
+      -- records remain so they can be rebound through a new invite.
+      DELETE FROM registration_invites;
+      DELETE FROM auth_sessions;
+      DELETE FROM auth_login_attempts;
+      DELETE FROM user_accounts;
+      DELETE FROM app_secrets WHERE name = 'session_secret';
+    `,
+  },
+  {
+    version: 20,
+    name: "lecture_tts_audio_assets",
+    up: `
+      -- One globally selected publishing configuration. Credentials remain in
+      -- server environment variables and are never persisted here.
+      CREATE TABLE app_tts_settings (
+        id          INTEGER PRIMARY KEY CHECK (id = 1),
+        provider_id TEXT NOT NULL,
+        model_id    TEXT NOT NULL,
+        voice       TEXT NOT NULL,
+        speed       REAL NOT NULL CHECK (speed >= 0.25 AND speed <= 4),
+        updated_by  TEXT REFERENCES user_accounts(id) ON DELETE RESTRICT,
+        updated_at  INTEGER NOT NULL
+      );
+
+      -- Audio is a versioned, immutable-by-content asset. The JSON lecture
+      -- stores only audioId; historical assets remain readable after a later
+      -- republish changes the text or TTS configuration.
+      CREATE TABLE lecture_audio_assets (
+        id           TEXT PRIMARY KEY,
+        kp_id        TEXT NOT NULL REFERENCES knowledge_points(id) ON DELETE RESTRICT,
+        kp_version   INTEGER NOT NULL,
+        deck_type    TEXT NOT NULL CHECK (deck_type IN ('student','teacher')),
+        scene_id     TEXT NOT NULL,
+        action_id    TEXT NOT NULL,
+        text_checksum TEXT NOT NULL,
+        provider_id  TEXT NOT NULL,
+        model_id     TEXT NOT NULL,
+        voice        TEXT NOT NULL,
+        speed        REAL NOT NULL CHECK (speed >= 0.25 AND speed <= 4),
+        format       TEXT,
+        audio        BLOB,
+        status       TEXT NOT NULL CHECK (status IN ('pending','ready','failed')),
+        error        TEXT,
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL,
+        UNIQUE (kp_id, kp_version, deck_type, scene_id, action_id,
+                text_checksum, provider_id, model_id, voice, speed)
+      );
+      CREATE INDEX idx_lecture_audio_kp
+        ON lecture_audio_assets(kp_id, kp_version, deck_type);
+      CREATE INDEX idx_lecture_audio_status
+        ON lecture_audio_assets(status, updated_at);
+    `,
+  },
 ];
 
 /**

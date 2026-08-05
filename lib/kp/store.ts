@@ -1,11 +1,15 @@
-import { promises as fs } from 'fs';
-import path from 'path';
-import { createLogger } from '@/lib/logger';
-import { databasePath, getDb } from '@/lib/db';
-import { knowledgePointSchema, KP_ID_PATTERN } from './schema';
-import type { KnowledgePoint } from './types';
+import { promises as fs } from "fs";
+import path from "path";
+import { createLogger } from "@/lib/logger";
+import { databasePath, getDb } from "@/lib/db";
+import { knowledgePointSchema, KP_ID_PATTERN } from "./schema";
+import type { KnowledgePoint } from "./types";
+import {
+  syncKnowledgePointTaxonomyMappings,
+  validateKnowledgePointTaxonomyForWrite,
+} from "@/lib/knowledge/kp-sync";
 
-const log = createLogger('KnowledgePointStore');
+const log = createLogger("KnowledgePointStore");
 
 /**
  * SQLite-backed knowledge-point storage (`data/magic.db`).
@@ -26,7 +30,7 @@ const log = createLogger('KnowledgePointStore');
 /** A row's product-level lifecycle. `archived` is a soft delete; it has no
  * counterpart in KnowledgePoint['status'] because an archived point is not
  * addressable content. */
-export type KnowledgePointStatus = 'draft' | 'published' | 'archived';
+export type KnowledgePointStatus = "draft" | "published" | "archived";
 
 /** Full row, for the teacher-side list where version/status/timestamps matter. */
 export interface KnowledgePointRecord {
@@ -45,7 +49,7 @@ export interface KnowledgePointRecord {
 export class KnowledgePointExistsError extends Error {
   constructor(public readonly id: string) {
     super(`Knowledge point "${id}" already exists`);
-    this.name = 'KnowledgePointExistsError';
+    this.name = "KnowledgePointExistsError";
   }
 }
 
@@ -56,15 +60,17 @@ export class VersionConflictError extends Error {
     public readonly expected: number,
     public readonly actual: number,
   ) {
-    super(`Knowledge point "${id}" was modified: expected version ${expected}, found ${actual}`);
-    this.name = 'VersionConflictError';
+    super(
+      `Knowledge point "${id}" was modified: expected version ${expected}, found ${actual}`,
+    );
+    this.name = "VersionConflictError";
   }
 }
 
 export class KnowledgePointNotFoundError extends Error {
   constructor(public readonly id: string) {
     super(`Knowledge point "${id}" not found`);
-    this.name = 'KnowledgePointNotFoundError';
+    this.name = "KnowledgePointNotFoundError";
   }
 }
 
@@ -85,14 +91,20 @@ function contentDir(): string {
   // through to the default, which `??` would not do.
   return (
     process.env.MAGIC_CONTENT_DIR?.trim() ||
-    path.join(process.cwd(), 'content', 'knowledge-points')
+    path.join(process.cwd(), "content", "knowledge-points")
   );
 }
 
-function parseKnowledgePoint(raw: unknown, source: string): KnowledgePoint | null {
+function parseKnowledgePoint(
+  raw: unknown,
+  source: string,
+): KnowledgePoint | null {
   const result = knowledgePointSchema.safeParse(raw);
   if (!result.success) {
-    log.error(`Invalid knowledge point in ${source}, skipping:`, result.error.message);
+    log.error(
+      `Invalid knowledge point in ${source}, skipping:`,
+      result.error.message,
+    );
     return null;
   }
   return result.data as KnowledgePoint;
@@ -107,7 +119,10 @@ function rowToRecord(row: Row): KnowledgePointRecord | null {
   try {
     doc = JSON.parse(row.doc);
   } catch (error) {
-    log.error(`Corrupt document for knowledge point ${row.id}, skipping:`, error);
+    log.error(
+      `Corrupt document for knowledge point ${row.id}, skipping:`,
+      error,
+    );
     return null;
   }
   const kp = parseKnowledgePoint(doc, `db:${row.id}`);
@@ -165,13 +180,13 @@ async function doSeed(): Promise<void> {
   const db = getDb();
   let files: string[];
   try {
-    files = (await fs.readdir(contentDir())).filter((f) => f.endsWith('.json'));
+    files = (await fs.readdir(contentDir())).filter((f) => f.endsWith(".json"));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
   }
 
-  const exists = db.prepare('SELECT 1 FROM knowledge_points WHERE id = ?');
+  const exists = db.prepare("SELECT 1 FROM knowledge_points WHERE id = ?");
   let imported = 0;
 
   for (const file of files) {
@@ -180,28 +195,54 @@ async function doSeed(): Promise<void> {
     // whole loop, and since the flag was already set, that process stayed
     // half-seeded for good. A bad file is now skipped and reported.
     try {
-      const raw = await fs.readFile(path.join(contentDir(), file), 'utf-8');
+      const raw = await fs.readFile(path.join(contentDir(), file), "utf-8");
       const kp = parseKnowledgePoint(JSON.parse(raw), file);
       if (!kp) continue;
       if (exists.get(kp.id)) continue;
-      insertRow(kp, kp.status === 'published' ? 'published' : 'draft');
+      insertRow(kp, kp.status === "published" ? "published" : "draft", {
+        isContentSeed: true,
+      });
       imported++;
     } catch (error) {
       log.error(`Failed to seed ${file}, skipping:`, error);
     }
   }
 
-  if (imported > 0) log.info(`Seeded ${imported} knowledge point(s) from ${contentDir()}`);
+  if (imported > 0)
+    log.info(`Seeded ${imported} knowledge point(s) from ${contentDir()}`);
 }
 
-function insertRow(kp: KnowledgePoint, status: KnowledgePointStatus): void {
+function insertRow(
+  kp: KnowledgePoint,
+  status: KnowledgePointStatus,
+  options: { isContentSeed?: boolean } = {},
+): void {
   const db = getDb();
   const now = Date.now();
-  db.prepare(
-    `INSERT INTO knowledge_points
-       (id, version, status, title, module, difficulty, doc, created_at, updated_at)
-     VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(kp.id, status, kp.title, kp.module, kp.difficulty, JSON.stringify(kp), now, now);
+  db.transaction(() => {
+    validateKnowledgePointTaxonomyForWrite({
+      db,
+      kp,
+      status,
+      previous: null,
+      isContentSeed: options.isContentSeed,
+    });
+    db.prepare(
+      `INSERT INTO knowledge_points
+         (id, version, status, title, module, difficulty, doc, created_at, updated_at)
+       VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      kp.id,
+      status,
+      kp.title,
+      kp.module,
+      kp.difficulty,
+      JSON.stringify(kp),
+      now,
+      now,
+    );
+    syncKnowledgePointTaxonomyMappings(db, kp);
+  })();
 }
 
 // ---------------------------------------------------------------------------
@@ -213,7 +254,9 @@ function insertRow(kp: KnowledgePoint, status: KnowledgePointStatus): void {
  * workspace. Returns null for archived points: an archived point is
  * soft-deleted and must behave as if it is gone.
  */
-export async function getKnowledgePoint(id: string): Promise<KnowledgePoint | null> {
+export async function getKnowledgePoint(
+  id: string,
+): Promise<KnowledgePoint | null> {
   // `id` reaches here straight from a route param or query string and is NOT
   // validated by knowledgePointSchema first, since this read happens before
   // any schema runs. It no longer builds a filesystem path, but keeping the
@@ -221,11 +264,15 @@ export async function getKnowledgePoint(id: string): Promise<KnowledgePoint | nu
   if (!KP_ID_PATTERN.test(id)) return null;
   await ensureSeeded();
   const row = getDb()
-    .prepare(`SELECT * FROM knowledge_points WHERE id = ? AND status != 'archived'`)
+    .prepare(
+      `SELECT * FROM knowledge_points WHERE id = ? AND status != 'archived'`,
+    )
     .get(id) as Row | undefined;
   if (!row) return null;
   const record = rowToRecord(row);
-  return record ? { ...record.kp, status: row.status as KnowledgePoint['status'] } : null;
+  return record
+    ? { ...record.kp, status: row.status as KnowledgePoint["status"] }
+    : null;
 }
 
 /**
@@ -234,51 +281,69 @@ export async function getKnowledgePoint(id: string): Promise<KnowledgePoint | nu
  * `expectedVersion` on the eventual updateKnowledgePoint call, which the
  * plain KnowledgePoint document does not carry.
  */
-export async function getKnowledgePointRecord(id: string): Promise<KnowledgePointRecord | null> {
+export async function getKnowledgePointRecord(
+  id: string,
+): Promise<KnowledgePointRecord | null> {
   if (!KP_ID_PATTERN.test(id)) return null;
   await ensureSeeded();
   const row = getDb()
-    .prepare(`SELECT * FROM knowledge_points WHERE id = ? AND status != 'archived'`)
+    .prepare(
+      `SELECT * FROM knowledge_points WHERE id = ? AND status != 'archived'`,
+    )
     .get(id) as Row | undefined;
   return row ? rowToRecord(row) : null;
 }
 
 /** Published only — for the student-facing list and detail pages. */
-export async function getPublishedKnowledgePoint(id: string): Promise<KnowledgePoint | null> {
+export async function getPublishedKnowledgePoint(
+  id: string,
+): Promise<KnowledgePoint | null> {
   const kp = await getKnowledgePoint(id);
-  return kp && kp.status === 'published' ? kp : null;
+  return kp && kp.status === "published" ? kp : null;
 }
 
 /** Published only, ordered by id — for app/learn/page.tsx. */
-export async function listPublishedKnowledgePoints(): Promise<KnowledgePoint[]> {
+export async function listPublishedKnowledgePoints(): Promise<
+  KnowledgePoint[]
+> {
   await ensureSeeded();
   const rows = getDb()
-    .prepare(`SELECT * FROM knowledge_points WHERE status = 'published' ORDER BY id`)
+    .prepare(
+      `SELECT * FROM knowledge_points WHERE status = 'published' ORDER BY id`,
+    )
     .all() as Row[];
   return rows
     .map(rowToRecord)
     .filter((r): r is KnowledgePointRecord => r !== null)
-    .map((r) => ({ ...r.kp, status: 'published' as const }));
+    .map((r) => ({ ...r.kp, status: "published" as const }));
 }
 
 /** Every row including archived, newest-updated first — for the teacher-side list. */
-export async function listKnowledgePointRecords(): Promise<KnowledgePointRecord[]> {
+export async function listKnowledgePointRecords(): Promise<
+  KnowledgePointRecord[]
+> {
   await ensureSeeded();
   const rows = getDb()
-    .prepare('SELECT * FROM knowledge_points ORDER BY updated_at DESC')
+    .prepare("SELECT * FROM knowledge_points ORDER BY updated_at DESC")
     .all() as Row[];
-  return rows.map(rowToRecord).filter((r): r is KnowledgePointRecord => r !== null);
+  return rows
+    .map(rowToRecord)
+    .filter((r): r is KnowledgePointRecord => r !== null);
 }
 
 /** Row metadata without parsing the document — for cheap existence/version checks. */
-export async function getKnowledgePointMeta(
-  id: string,
-): Promise<{ id: string; version: number; status: KnowledgePointStatus } | null> {
+export async function getKnowledgePointMeta(id: string): Promise<{
+  id: string;
+  version: number;
+  status: KnowledgePointStatus;
+} | null> {
   if (!KP_ID_PATTERN.test(id)) return null;
   await ensureSeeded();
   const row = getDb()
-    .prepare('SELECT id, version, status FROM knowledge_points WHERE id = ?')
-    .get(id) as { id: string; version: number; status: KnowledgePointStatus } | undefined;
+    .prepare("SELECT id, version, status FROM knowledge_points WHERE id = ?")
+    .get(id) as
+    | { id: string; version: number; status: KnowledgePointStatus }
+    | undefined;
   return row ?? null;
 }
 
@@ -300,11 +365,14 @@ export async function knowledgePointExists(id: string): Promise<boolean> {
  */
 export async function createKnowledgePoint(
   kp: KnowledgePoint,
-  status: 'draft' | 'published' = 'draft',
+  status: "draft" | "published" = "draft",
 ): Promise<KnowledgePointRecord> {
   await ensureSeeded();
 
-  const doc: KnowledgePoint = { ...kp, status: status === 'published' ? 'published' : 'draft' };
+  const doc: KnowledgePoint = {
+    ...kp,
+    status: status === "published" ? "published" : "draft",
+  };
   try {
     insertRow(doc, status);
   } catch (error) {
@@ -312,7 +380,8 @@ export async function createKnowledgePoint(
     // a check-then-insert has an await between the two and lets a concurrent
     // create through, leaking a raw SQLite error instead of the 409 this
     // function's contract promises.
-    if (isPrimaryKeyViolation(error)) throw new KnowledgePointExistsError(kp.id);
+    if (isPrimaryKeyViolation(error))
+      throw new KnowledgePointExistsError(kp.id);
     throw error;
   }
   return requireRecord(kp.id);
@@ -320,11 +389,11 @@ export async function createKnowledgePoint(
 
 function isPrimaryKeyViolation(error: unknown): boolean {
   return (
-    typeof error === 'object' &&
+    typeof error === "object" &&
     error !== null &&
-    'code' in error &&
-    typeof (error as { code: unknown }).code === 'string' &&
-    (error as { code: string }).code.startsWith('SQLITE_CONSTRAINT_PRIMARYKEY')
+    "code" in error &&
+    typeof (error as { code: unknown }).code === "string" &&
+    (error as { code: string }).code.startsWith("SQLITE_CONSTRAINT_PRIMARYKEY")
   );
 }
 
@@ -347,9 +416,9 @@ export async function updateKnowledgePoint(
   const db = getDb();
 
   db.transaction(() => {
-    const current = db.prepare('SELECT * FROM knowledge_points WHERE id = ?').get(kp.id) as
-      | Row
-      | undefined;
+    const current = db
+      .prepare("SELECT * FROM knowledge_points WHERE id = ?")
+      .get(kp.id) as Row | undefined;
     if (!current) throw new KnowledgePointNotFoundError(kp.id);
     if (current.version !== expectedVersion) {
       throw new VersionConflictError(kp.id, expectedVersion, current.version);
@@ -361,7 +430,7 @@ export async function updateKnowledgePoint(
     // archived point's editor reachable again without a version bump —
     // 'archived' must only ever be undone by restoreKnowledgePoint, never by
     // a plain update sneaking a status back to 'published'.
-    if (current.status === 'archived') {
+    if (current.status === "archived") {
       throw new VersionConflictError(kp.id, expectedVersion, current.version);
     }
 
@@ -370,12 +439,28 @@ export async function updateKnowledgePoint(
     db.prepare(
       `INSERT OR REPLACE INTO knowledge_point_versions (kp_id, version, doc, note, created_at)
        VALUES (?, ?, ?, ?, ?)`,
-    ).run(kp.id, current.version, current.doc, options.note ?? null, Date.now());
+    ).run(
+      kp.id,
+      current.version,
+      current.doc,
+      options.note ?? null,
+      Date.now(),
+    );
 
     const nextStatus = options.status ?? current.status;
+    const previous = parseKnowledgePoint(
+      JSON.parse(current.doc),
+      `db:${kp.id}`,
+    );
+    validateKnowledgePointTaxonomyForWrite({
+      db,
+      kp,
+      status: nextStatus,
+      previous,
+    });
     const doc: KnowledgePoint = {
       ...kp,
-      status: nextStatus === 'published' ? 'published' : 'draft',
+      status: nextStatus === "published" ? "published" : "draft",
     };
     db.prepare(
       `UPDATE knowledge_points
@@ -391,6 +476,7 @@ export async function updateKnowledgePoint(
       Date.now(),
       kp.id,
     );
+    syncKnowledgePointTaxonomyMappings(db, doc);
   })();
 
   return requireRecord(kp.id);
@@ -444,9 +530,13 @@ export async function listKnowledgePointVersions(
   await ensureSeeded();
   return getDb()
     .prepare(
-      'SELECT version, note, created_at AS createdAt FROM knowledge_point_versions WHERE kp_id = ? ORDER BY version DESC',
+      "SELECT version, note, created_at AS createdAt FROM knowledge_point_versions WHERE kp_id = ? ORDER BY version DESC",
     )
-    .all(id) as Array<{ version: number; note: string | null; createdAt: number }>;
+    .all(id) as Array<{
+    version: number;
+    note: string | null;
+    createdAt: number;
+  }>;
 }
 
 /** A historical document, for preview-before-rollback. */
@@ -456,7 +546,9 @@ export async function getKnowledgePointVersion(
 ): Promise<KnowledgePoint | null> {
   await ensureSeeded();
   const row = getDb()
-    .prepare('SELECT doc FROM knowledge_point_versions WHERE kp_id = ? AND version = ?')
+    .prepare(
+      "SELECT doc FROM knowledge_point_versions WHERE kp_id = ? AND version = ?",
+    )
     .get(id, version) as { doc: string } | undefined;
   if (!row) return null;
   return parseKnowledgePoint(JSON.parse(row.doc), `db:${id}@v${version}`);
@@ -472,7 +564,7 @@ export async function getKnowledgePointVersion(
 export async function publishKnowledgePoint(kp: KnowledgePoint): Promise<void> {
   await ensureSeeded();
   const db = getDb();
-  const doc: KnowledgePoint = { ...kp, status: 'published' };
+  const doc: KnowledgePoint = { ...kp, status: "published" };
   const now = Date.now();
 
   // One transaction, no awaits inside. Reading the version and then writing
@@ -481,14 +573,24 @@ export async function publishKnowledgePoint(kp: KnowledgePoint): Promise<void> {
   // error or a spurious conflict out of a function whose whole contract is
   // "upsert" — the one thing it must not do is fail.
   db.transaction(() => {
-    const current = db.prepare('SELECT version, doc FROM knowledge_points WHERE id = ?').get(kp.id) as
-      | { version: number; doc: string }
-      | undefined;
+    const current = db
+      .prepare("SELECT version, doc FROM knowledge_points WHERE id = ?")
+      .get(kp.id) as { version: number; doc: string } | undefined;
 
     if (!current) {
-      insertRow(doc, 'published');
+      insertRow(doc, "published");
       return;
     }
+    const previous = parseKnowledgePoint(
+      JSON.parse(current.doc),
+      `db:${kp.id}`,
+    );
+    validateKnowledgePointTaxonomyForWrite({
+      db,
+      kp: doc,
+      status: "published",
+      previous,
+    });
 
     db.prepare(
       `INSERT OR REPLACE INTO knowledge_point_versions (kp_id, version, doc, note, created_at)
@@ -498,16 +600,24 @@ export async function publishKnowledgePoint(kp: KnowledgePoint): Promise<void> {
     db.prepare(
       `UPDATE knowledge_points
           SET version = version + 1, status = 'published', title = ?, module = ?,
-              difficulty = ?, doc = ?, updated_at = ?
+      difficulty = ?, doc = ?, updated_at = ?
         WHERE id = ?`,
-    ).run(doc.title, doc.module, doc.difficulty, JSON.stringify(doc), now, kp.id);
+    ).run(
+      doc.title,
+      doc.module,
+      doc.difficulty,
+      JSON.stringify(doc),
+      now,
+      kp.id,
+    );
+    syncKnowledgePointTaxonomyMappings(db, doc);
   })();
 }
 
 async function requireRecord(id: string): Promise<KnowledgePointRecord> {
-  const row = getDb().prepare('SELECT * FROM knowledge_points WHERE id = ?').get(id) as
-    | Row
-    | undefined;
+  const row = getDb()
+    .prepare("SELECT * FROM knowledge_points WHERE id = ?")
+    .get(id) as Row | undefined;
   const record = row ? rowToRecord(row) : null;
   if (!record) throw new KnowledgePointNotFoundError(id);
   return record;
@@ -520,13 +630,13 @@ async function requireRecord(id: string): Promise<KnowledgePointRecord> {
  */
 export async function exportToContentDir(): Promise<number> {
   const records = await listKnowledgePointRecords();
-  const live = records.filter((r) => r.status !== 'archived');
+  const live = records.filter((r) => r.status !== "archived");
   await fs.mkdir(contentDir(), { recursive: true });
   for (const record of live) {
     await fs.writeFile(
       path.join(contentDir(), `${record.id}.json`),
-      JSON.stringify(record.kp, null, 2) + '\n',
-      'utf-8',
+      JSON.stringify(record.kp, null, 2) + "\n",
+      "utf-8",
     );
   }
   return live.length;

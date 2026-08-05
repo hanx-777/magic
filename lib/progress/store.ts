@@ -43,9 +43,13 @@ export interface KpProgress {
   lastActiveAt: number;
 }
 
-function touchProgress(studentId: string, kpId: string): void {
+function touchProgress(
+  studentId: string,
+  kpId: string,
+  db = getDb(),
+): void {
   const now = Date.now();
-  getDb()
+  db
     .prepare(
       `INSERT INTO kp_progress (student_id, kp_id, first_seen_at, last_active_at)
        VALUES (?, ?, ?, ?)
@@ -108,7 +112,7 @@ export function recordConceptAttempt(
       insertAnswer.run(id, a.questionId, JSON.stringify(a.selected), a.isCorrect ? 1 : 0);
     }
 
-    touchProgress(studentId, kpId);
+    touchProgress(studentId, kpId, db);
     // `concept_total` is only refreshed when this attempt actually raised
     // `concept_best`, so the numerator and denominator always come from the
     // same attempt. Overwriting it unconditionally meant a later, shorter
@@ -137,8 +141,9 @@ export function recordConceptAttempt(
 function findByClientId(
   table: 'concept_attempts' | 'code_submissions',
   clientId: string,
+  db = getDb(),
 ): { id: string; attemptNo: number; correctCount: number; total: number; createdAt: number } | null {
-  const row = getDb()
+  const row = db
     .prepare(`SELECT * FROM ${table} WHERE client_id = ?`)
     .get(clientId) as Record<string, unknown> | undefined;
   if (!row) return null;
@@ -163,15 +168,16 @@ export function recordCodeSubmission(
     totalMs?: number;
     report?: unknown;
     clientId?: string;
+    db?: ReturnType<typeof getDb>;
   },
-): { id: string } {
-  const db = getDb();
+): { id: string; existing: boolean } {
+  const db = input.db ?? getDb();
   const id = randomUUID();
   const now = Date.now();
 
   // Idempotent on retry — see findByClientId.
-  const existing = input.clientId ? findByClientId('code_submissions', input.clientId) : null;
-  if (existing) return { id: existing.id };
+  const existing = input.clientId ? findByClientId('code_submissions', input.clientId, db) : null;
+  if (existing) return { id: existing.id, existing: true };
 
   db.transaction(() => {
     db.prepare(
@@ -192,7 +198,7 @@ export function recordCodeSubmission(
       input.clientId ?? null,
     );
 
-    touchProgress(studentId, kpId);
+    touchProgress(studentId, kpId, db);
     db.prepare(
       `UPDATE kp_progress
           SET submission_count = submission_count + 1,
@@ -202,7 +208,21 @@ export function recordCodeSubmission(
     ).run(input.verdict === 'AC' ? 1 : 0, now, studentId, kpId);
   })();
 
-  return { id };
+  return { id, existing: false };
+}
+
+export function attachCodeSubmissionEvidenceBundle(
+  submissionId: string,
+  evidenceBundleId: string,
+  db = getDb(),
+): void {
+  const result = db
+    .prepare(
+      "UPDATE code_submissions SET evidence_bundle_id = ? WHERE id = ?",
+    )
+    .run(evidenceBundleId, submissionId);
+  if (result.changes !== 1)
+    throw new Error("代码提交不存在，无法关联执行证据");
 }
 
 /** The student's own state for one knowledge point, for restoring the page. */

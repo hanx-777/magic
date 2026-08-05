@@ -1,3 +1,5 @@
+import type { AssessmentTag } from "@/lib/knowledge/types";
+
 /**
  * Widget Configuration Types.
  *
@@ -13,7 +15,13 @@
 
 // ==================== Base Types ====================
 
-export type WidgetType = 'diagram' | 'code' | 'simulation' | 'game' | 'visualization3d' | 'procedural-skill';
+export type WidgetType =
+  | "diagram"
+  | "code"
+  | "simulation"
+  | "game"
+  | "visualization3d"
+  | "procedural-skill";
 
 // ==================== Simulation Widget ====================
 
@@ -28,7 +36,7 @@ export interface SimulationVariable {
 }
 
 export interface SimulationConfig {
-  type: 'simulation';
+  type: "simulation";
   concept: string;
   description: string;
   variables: SimulationVariable[];
@@ -43,7 +51,7 @@ export interface SimulationConfig {
 export interface GameQuestion {
   id: string;
   question: string;
-  type: 'single' | 'multiple';
+  type: "single" | "multiple";
   options: string[];
   correct: number | number[];
   explanation?: string;
@@ -51,8 +59,8 @@ export interface GameQuestion {
 }
 
 export interface GameConfig {
-  type: 'game';
-  gameType: 'quiz' | 'puzzle' | 'strategy' | 'card';
+  type: "game";
+  gameType: "quiz" | "puzzle" | "strategy" | "card";
   description: string;
   questions?: GameQuestion[];
   scoring: {
@@ -74,13 +82,13 @@ export interface GameConfig {
 
 export interface Visualization3DObject {
   id: string;
-  type: 'sphere' | 'box' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'custom';
+  type: "sphere" | "box" | "cylinder" | "cone" | "torus" | "plane" | "custom";
   name?: string;
   position?: { x: number; y: number; z: number };
   rotation?: { x: number; y: number; z: number };
   scale?: number | { x: number; y: number; z: number };
   material?: {
-    type: 'basic' | 'lambert' | 'phong' | 'standard' | 'emissive';
+    type: "basic" | "lambert" | "phong" | "standard" | "emissive";
     color?: string;
     emissive?: string;
     wireframe?: boolean;
@@ -88,15 +96,15 @@ export interface Visualization3DObject {
     opacity?: number;
   };
   animation?: {
-    type: 'orbit' | 'rotate' | 'bounce' | 'pulse';
+    type: "orbit" | "rotate" | "bounce" | "pulse";
     speed?: number;
-    axis?: 'x' | 'y' | 'z';
+    axis?: "x" | "y" | "z";
   };
   children?: Visualization3DObject[];
 }
 
 export interface Visualization3DInteraction {
-  type: 'orbit' | 'zoom' | 'pan' | 'slider' | 'button' | 'toggle';
+  type: "orbit" | "zoom" | "pan" | "slider" | "button" | "toggle";
   target?: string;
   label?: string;
   param?: string;
@@ -107,8 +115,14 @@ export interface Visualization3DInteraction {
 }
 
 export interface Visualization3DConfig {
-  type: 'visualization3d';
-  visualizationType: 'molecular' | 'solar' | 'anatomy' | 'geometry' | 'physics' | 'custom';
+  type: "visualization3d";
+  visualizationType:
+    | "molecular"
+    | "solar"
+    | "anatomy"
+    | "geometry"
+    | "physics"
+    | "custom";
   description: string;
   objects: Visualization3DObject[];
   interactions?: Visualization3DInteraction[];
@@ -119,8 +133,16 @@ export interface Visualization3DConfig {
   };
   lighting?: {
     ambient?: { color?: string; intensity?: number };
-    directional?: Array<{ color?: string; intensity?: number; position?: { x: number; y: number; z: number } }>;
-    point?: Array<{ color?: string; intensity?: number; position?: { x: number; y: number; z: number } }>;
+    directional?: Array<{
+      color?: string;
+      intensity?: number;
+      position?: { x: number; y: number; z: number };
+    }>;
+    point?: Array<{
+      color?: string;
+      intensity?: number;
+      position?: { x: number; y: number; z: number };
+    }>;
   };
   presets?: Array<{
     name: string;
@@ -140,7 +162,7 @@ export interface ProceduralSkillStep {
 }
 
 export interface ProceduralSkillConfig {
-  type: 'procedural-skill';
+  type: "procedural-skill";
   task: string;
   description: string;
   tools?: string[];
@@ -155,7 +177,7 @@ export interface DiagramNode {
   label: string;
   position?: { x: number; y: number };
   details?: string;
-  type?: 'default' | 'decision' | 'start' | 'end';
+  type?: "default" | "decision" | "start" | "end";
 }
 
 export interface DiagramEdge {
@@ -166,8 +188,8 @@ export interface DiagramEdge {
 }
 
 export interface DiagramConfig {
-  type: 'diagram';
-  diagramType: 'flowchart' | 'mindmap' | 'hierarchy' | 'system';
+  type: "diagram";
+  diagramType: "flowchart" | "mindmap" | "hierarchy" | "system";
   description: string;
   nodes: DiagramNode[];
   edges: DiagramEdge[];
@@ -192,14 +214,15 @@ export interface CodeTestCase {
 }
 
 export interface CodeConfig {
-  type: 'code';
+  type: "code";
   /** MVP judges Python only — lib/code-judge/runner.ts has no JS/TS/Java/C++ path. */
-  language: 'python';
+  language: "python";
   description: string;
   starterCode: string;
   testCases: CodeTestCase[];
   hints: string[];
   solution: string;
+  assessmentTags?: AssessmentTag[];
 }
 
 // ==================== Union Types ====================

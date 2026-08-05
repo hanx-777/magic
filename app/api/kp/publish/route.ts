@@ -1,18 +1,30 @@
-import { NextRequest } from 'next/server';
-import { createLogger } from '@/lib/logger';
-import { apiError, apiSuccess } from '@/lib/server/api-response';
-import { requireRole } from '@/lib/auth/server';
-import { knowledgePointSchema } from '@/lib/kp/schema';
+import { NextRequest } from "next/server";
+import { createLogger } from "@/lib/logger";
+import { apiError, apiSuccess } from "@/lib/server/api-response";
+import { requireRole } from "@/lib/auth/server";
+import { knowledgePointSchema } from "@/lib/kp/schema";
 import {
   KnowledgePointExistsError,
   KnowledgePointNotFoundError,
   VersionConflictError,
   createKnowledgePoint,
   updateKnowledgePoint,
-} from '@/lib/kp/store';
-import { sanitizeLectureDeck } from '@/lib/lecture/sanitize';
+} from "@/lib/kp/store";
+import { sanitizeLectureDeck } from "@/lib/lecture/sanitize";
+import { KnowledgeTaxonomyValidationError } from "@/lib/knowledge/validation";
+import { getDb } from "@/lib/db";
+import { getGlobalLectureTTSConfig } from "@/lib/audio/settings-store";
+import {
+  generateLectureAudioAssets,
+  stampLectureAudioIds,
+} from "@/lib/audio/lecture";
+import {
+  parseLectureTTSRuntimeConfig,
+  resolveLectureTTSBaseUrl,
+} from "@/lib/audio/runtime-config";
+import { validateUrlForSSRF } from "@/lib/server/ssrf-guard";
 
-const log = createLogger('KpPublish');
+const log = createLogger("KpPublish");
 
 /**
  * Publishing writes the knowledge_points row with status forced to
@@ -40,17 +52,35 @@ export async function POST(req: NextRequest) {
   // content, so they should not be the only ones relying on a single string
   // match in one file — the lower-value roster and export routes already
   // re-check, which had the protection exactly inverted.
-  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+  if (!(await requireRole(req, "teacher")))
+    return apiError("INVALID_REQUEST", 403, "需要教师权限");
 
   try {
     const body = await req.json();
-    const { expectedVersion, ...rest } = body as { expectedVersion?: unknown };
+    const {
+      expectedVersion,
+      ttsConfig: rawTtsConfig,
+      ...rest
+    } = body as { expectedVersion?: unknown; ttsConfig?: unknown };
+    const ttsConfig =
+      rawTtsConfig === undefined
+        ? getGlobalLectureTTSConfig(getDb())
+        : rawTtsConfig === null
+          ? null
+          : parseLectureTTSRuntimeConfig(rawTtsConfig);
+    const ttsBaseUrl = ttsConfig
+      ? resolveLectureTTSBaseUrl(ttsConfig)
+      : undefined;
+    if (ttsBaseUrl) {
+      const ssrfError = await validateUrlForSSRF(ttsBaseUrl);
+      if (ssrfError) return apiError("INVALID_REQUEST", 403, ssrfError);
+    }
     const result = knowledgePointSchema.safeParse(rest);
     if (!result.success) {
       return apiError(
-        'INVALID_REQUEST',
+        "INVALID_REQUEST",
         400,
-        'Knowledge point failed schema validation',
+        "Knowledge point failed schema validation",
         result.error.message,
       );
     }
@@ -64,25 +94,79 @@ export async function POST(req: NextRequest) {
       studentLecture: sanitizeLectureDeck(result.data.studentLecture),
       teacherLecture: sanitizeLectureDeck(result.data.teacherLecture),
     };
+    const nextVersion =
+      typeof expectedVersion === "number" ? expectedVersion + 1 : 1;
+    const withAudioIds = {
+      ...sanitized,
+      studentLecture: stampLectureAudioIds(
+        sanitized.studentLecture,
+        "student",
+        sanitized.id,
+        nextVersion,
+        ttsConfig,
+      ),
+      teacherLecture: stampLectureAudioIds(
+        sanitized.teacherLecture,
+        "teacher",
+        sanitized.id,
+        nextVersion,
+        ttsConfig,
+      ),
+    };
 
-    if (typeof expectedVersion === 'number') {
-      const record = await updateKnowledgePoint(sanitized, expectedVersion, { status: 'published' });
-      return apiSuccess({ id: record.id, version: record.version });
+    if (typeof expectedVersion === "number") {
+      const record = await updateKnowledgePoint(withAudioIds, expectedVersion, {
+        status: "published",
+      });
+      const tts = await generateLectureAudioAssets(
+        getDb(),
+        [
+          { deck: record.kp.studentLecture, deckType: "student" },
+          { deck: record.kp.teacherLecture, deckType: "teacher" },
+        ],
+        record.id,
+        record.version,
+        ttsConfig,
+      );
+      return apiSuccess({ id: record.id, version: record.version, tts });
     }
 
-    const record = await createKnowledgePoint(sanitized, 'published');
-    return apiSuccess({ id: record.id, version: record.version });
+    const record = await createKnowledgePoint(withAudioIds, "published");
+    const tts = await generateLectureAudioAssets(
+      getDb(),
+      [
+        { deck: record.kp.studentLecture, deckType: "student" },
+        { deck: record.kp.teacherLecture, deckType: "teacher" },
+      ],
+      record.id,
+      record.version,
+      ttsConfig,
+    );
+    return apiSuccess({ id: record.id, version: record.version, tts });
   } catch (error) {
     // A concurrent edit is an expected, recoverable outcome the store raises
     // a dedicated error for — it must not reach the teacher as a 500 telling
     // them the server broke.
-    if (error instanceof VersionConflictError || error instanceof KnowledgePointExistsError) {
-      return apiError('INVALID_REQUEST', 409, error.message);
+    if (
+      error instanceof VersionConflictError ||
+      error instanceof KnowledgePointExistsError
+    ) {
+      return apiError("INVALID_REQUEST", 409, error.message);
     }
     if (error instanceof KnowledgePointNotFoundError) {
-      return apiError('INVALID_REQUEST', 404, error.message);
+      return apiError("INVALID_REQUEST", 404, error.message);
     }
-    log.error('Knowledge point publish failed:', error);
-    return apiError('INTERNAL_ERROR', 500, error instanceof Error ? error.message : String(error));
+    if (error instanceof KnowledgeTaxonomyValidationError) {
+      return apiError("INVALID_REQUEST", 400, error.message);
+    }
+    if (error instanceof Error && error.message.includes("TTS")) {
+      return apiError("INVALID_REQUEST", 400, error.message);
+    }
+    log.error("Knowledge point publish failed:", error);
+    return apiError(
+      "INTERNAL_ERROR",
+      500,
+      error instanceof Error ? error.message : String(error),
+    );
   }
 }

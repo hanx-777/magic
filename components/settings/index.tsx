@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { X, Trash2, Box, Settings, CheckCircle2, XCircle } from 'lucide-react';
+import { X, Trash2, Box, Settings, CheckCircle2, XCircle, Volume2 } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useSettingsStore } from '@/lib/store/settings';
 import { toast } from 'sonner';
@@ -27,6 +27,7 @@ import { GeneralSettings } from './general-settings';
 import { ModelEditDialog } from './model-edit-dialog';
 import { AddProviderDialog, type NewProviderData } from './add-provider-dialog';
 import type { SettingsSection, EditingModel } from '@/lib/types/settings';
+import { TTSSettings } from './tts-settings';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -379,6 +380,13 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
           );
         }
         return null;
+      case 'tts':
+        return (
+          <div>
+            <h2 className="text-lg font-semibold">语音讲解配置</h2>
+            <p className="text-xs text-muted-foreground">服务端统一管理的讲解语音</p>
+          </div>
+        );
       default:
         return null;
     }
@@ -416,6 +424,19 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             >
               <Settings className="h-4 w-4 shrink-0" />
               <span className="truncate">{t('settings.systemSettings')}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveSection('tts')}
+              className={cn(
+                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
+                activeSection === 'tts'
+                  ? 'bg-primary/10 text-primary font-medium'
+                  : 'hover:bg-muted',
+              )}
+            >
+              <Volume2 className="h-4 w-4 shrink-0" />
+              <span className="truncate">语音讲解</span>
             </button>
           </div>
 
@@ -478,6 +499,8 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             {/* Content */}
             <div className="flex-1 overflow-y-auto p-5">
               {activeSection === 'general' && <GeneralSettings />}
+
+              {activeSection === 'tts' && <TTSSettings />}
 
               {activeSection === 'providers' && selectedProvider && (
                 <ProviderConfigPanel

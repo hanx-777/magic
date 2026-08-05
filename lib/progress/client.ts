@@ -1,4 +1,6 @@
-'use client';
+"use client";
+
+import type { PublicCodeInsight } from "@/lib/personalization/types";
 
 /**
  * Buffered progress reporting.
@@ -17,21 +19,28 @@
  */
 
 export type ProgressRecord =
-  | { kind: 'lecture'; kpId: string }
+  | { kind: "lecture"; kpId: string; sessionId?: string; completed?: boolean }
   | {
-      kind: 'concept';
+      kind: "concept";
       kpId: string;
-      answers: Array<{ questionId: string; selected: string[]; isCorrect: boolean }>;
+      answers: Array<{
+        questionId: string;
+        selected: string[];
+        isCorrect: boolean;
+      }>;
     }
   | {
-      kind: 'code';
+      kind: "code";
       kpId: string;
       code: string;
       verdict: string;
       passedCases: number;
       totalCases: number;
       totalMs?: number;
-    };
+      hintLevel?: number;
+      report?: unknown;
+    }
+  | { kind: "hint"; kpId: string; level: number; sourceId?: string };
 
 interface Queued {
   clientId: string;
@@ -39,11 +48,17 @@ interface Queued {
   queuedAt: number;
 }
 
-const QUEUE_KEY = 'magic.progress.queue';
+export interface ProgressAck {
+  recorded?: boolean;
+  submissionId?: string;
+  insight?: PublicCodeInsight;
+}
+
+const QUEUE_KEY = "magic.progress.queue";
 const listeners = new Set<(pending: number) => void>();
 
 function readQueue(): Queued[] {
-  if (typeof window === 'undefined') return [];
+  if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(QUEUE_KEY);
     return raw ? (JSON.parse(raw) as Queued[]) : [];
@@ -78,26 +93,36 @@ export function subscribePending(fn: (pending: number) => void): () => void {
  * locally, so a response lost in transit produced a duplicate row and an
  * inflated attempt count for the teacher.
  */
-async function post(record: ProgressRecord, clientId: string): Promise<boolean> {
+async function post(
+  record: ProgressRecord,
+  clientId: string,
+): Promise<{ acknowledged: boolean; data: ProgressAck | null }> {
   try {
-    const res = await fetch('/api/progress', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const res = await fetch("/api/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...record, clientId }),
     });
     // 4xx other than 401 is terminal — the server will never accept this
     // record (malformed, or the student was disabled), so keeping it queued
     // would mean a permanent false "unsynced" badge and an endless retry.
     // 401 stays queued: the session may simply need renewing.
-    if (res.status >= 400 && res.status < 500 && res.status !== 401) return true;
-    return res.ok;
+    if (res.status >= 400 && res.status < 500 && res.status !== 401)
+      return { acknowledged: true, data: null };
+    if (!res.ok) return { acknowledged: false, data: null };
+    try {
+      const body = (await res.json()) as { success?: boolean } & ProgressAck;
+      return { acknowledged: body.success === false ? false : true, data: body };
+    } catch {
+      return { acknowledged: true, data: null };
+    }
   } catch {
-    return false;
+    return { acknowledged: false, data: null };
   }
 }
 
 /** Record something the student did. Never throws, never blocks the UI. */
-export async function reportProgress(record: ProgressRecord): Promise<void> {
+export async function reportProgress(record: ProgressRecord): Promise<ProgressAck | null> {
   const entry: Queued = {
     clientId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     record,
@@ -105,9 +130,11 @@ export async function reportProgress(record: ProgressRecord): Promise<void> {
   };
   writeQueue([...readQueue(), entry]);
 
-  if (await post(record, entry.clientId)) {
+  const response = await post(record, entry.clientId);
+  if (response.acknowledged) {
     writeQueue(readQueue().filter((q) => q.clientId !== entry.clientId));
   }
+  return response.data;
 }
 
 /** Drain whatever is queued. Safe to call repeatedly. */
@@ -117,7 +144,7 @@ export async function flushProgressQueue(): Promise<void> {
 
   const remaining: Queued[] = [];
   for (const entry of queue) {
-    if (!(await post(entry.record, entry.clientId))) {
+    if (!(await post(entry.record, entry.clientId)).acknowledged) {
       // Stop on the first failure: the rest will fail the same way, and
       // hammering a down server from every open tab helps nobody.
       remaining.push(entry, ...queue.slice(queue.indexOf(entry) + 1));
@@ -131,17 +158,17 @@ let started = false;
 
 /** Retry on an interval and whenever the browser says the network is back. */
 export function startProgressSync(): () => void {
-  if (typeof window === 'undefined' || started) return () => {};
+  if (typeof window === "undefined" || started) return () => {};
   started = true;
 
   const timer = window.setInterval(() => void flushProgressQueue(), 15_000);
   const onOnline = () => void flushProgressQueue();
-  window.addEventListener('online', onOnline);
+  window.addEventListener("online", onOnline);
   void flushProgressQueue();
 
   return () => {
     window.clearInterval(timer);
-    window.removeEventListener('online', onOnline);
+    window.removeEventListener("online", onOnline);
     started = false;
   };
 }

@@ -1,10 +1,14 @@
-import Database from 'better-sqlite3';
-import fs from 'fs';
-import path from 'path';
-import { createLogger } from '@/lib/logger';
-import { runMigrations } from './migrations';
+import Database from "better-sqlite3";
+import fs from "fs";
+import path from "path";
+import { createLogger } from "@/lib/logger";
+import { runMigrations } from "./migrations";
+import { importKnowledgeTaxonomySeed } from "@/lib/knowledge/seed-import";
+import { importKnowledgeBaseDemoSeed } from "@/lib/knowledge-base/store";
+import { ensureLegacyEvidenceBackfilled } from "@/lib/knowledge-tracing/backfill";
+import { ensureStudentAccountBindings } from "@/lib/auth/accounts";
 
-const log = createLogger('Db');
+const log = createLogger("Db");
 
 /**
  * Process-wide SQLite handle. MAGIC runs as a single long-lived Node process
@@ -20,14 +24,17 @@ export function databasePath(): string {
   // `||` and a trim, not `??`: copying .env.example yields `MAGIC_DB_PATH=`,
   // an empty string, which is not nullish and would otherwise be used as the
   // database path.
-  return process.env.MAGIC_DB_PATH?.trim() || path.join(process.cwd(), 'data', 'magic.db');
+  return (
+    process.env.MAGIC_DB_PATH?.trim() ||
+    path.join(process.cwd(), "data", "magic.db")
+  );
 }
 
 export function getDb(): Database.Database {
   if (db) return db;
 
   const file = databasePath();
-  if (file !== ':memory:') {
+  if (file !== ":memory:") {
     fs.mkdirSync(path.dirname(file), { recursive: true });
   }
 
@@ -42,10 +49,14 @@ export function getDb(): Database.Database {
     // submitting while the teacher is saving. foreign_keys is off by default
     // in SQLite and has to be enabled per connection. Both must be set
     // outside a transaction, which is why they precede runMigrations.
-    opened.pragma('journal_mode = WAL');
-    opened.pragma('foreign_keys = ON');
+    opened.pragma("journal_mode = WAL");
+    opened.pragma("foreign_keys = ON");
 
     const applied = runMigrations(opened);
+    ensureStudentAccountBindings(opened);
+    importKnowledgeTaxonomySeed(opened);
+    importKnowledgeBaseDemoSeed(opened);
+    ensureLegacyEvidenceBackfilled(opened);
     if (applied > 0) log.info(`Applied ${applied} migration(s) to ${file}`);
   } catch (error) {
     opened.close();

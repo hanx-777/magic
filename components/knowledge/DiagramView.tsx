@@ -1,9 +1,14 @@
-'use client';
+"use client";
 
-import { useMemo, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import type { DiagramConfig, DiagramNode } from '@/lib/types/widgets';
-import { computeLayout, NODE_HEIGHT, NODE_WIDTH, type NodeRect } from '@/lib/diagram/layout';
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { DiagramConfig, DiagramNode } from "@/lib/types/widgets";
+import {
+  computeLayout,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  type DiagramEdgeRoute,
+} from "@/lib/diagram/layout";
 
 /**
  * Native React rendering of DiagramConfig — deliberately not LLM-generated
@@ -13,14 +18,9 @@ import { computeLayout, NODE_HEIGHT, NODE_WIDTH, type NodeRect } from '@/lib/dia
  * varies in quality between requests.
  *
  * Layout: nodes are grouped into levels by BFS depth from root nodes (no
- * incoming edge), and placed on a FIXED grid (uniform node size, computed
- * pixel positions) rather than a flexbox row — a fixed grid is what makes
- * drawing real SVG connector lines between nodes tractable without a full
- * graph-layout library. This is not a general graph-layout algorithm — it
- * is enough for the linear/branching flowcharts a knowledge-point
- * explanation needs (e.g. an algorithm's decision steps), not for arbitrary
- * dense graphs; a same-level or backward edge gets a side-arcing curve
- * rather than true orthogonal routing.
+ * incoming edge), and placed on a fixed grid. Forward edges use the original
+ * straight connectors; same-level and backward edges use the original
+ * right-side curves with stable control points from the layout module.
  *
  * Reveal-order nodes keep their grid slot and fade in rather than being
  * removed from the layout — otherwise a still-hidden node's row would
@@ -30,7 +30,9 @@ import { computeLayout, NODE_HEIGHT, NODE_WIDTH, type NodeRect } from '@/lib/dia
 export function DiagramView({ config }: { config: DiagramConfig }) {
   const layout = useMemo(() => computeLayout(config), [config]);
   const hasRevealOrder = (config.revealOrder?.length ?? 0) > 0;
-  const [revealCount, setRevealCount] = useState(hasRevealOrder ? 1 : config.nodes.length);
+  const [revealCount, setRevealCount] = useState(
+    hasRevealOrder ? 1 : config.nodes.length,
+  );
 
   const revealedIds = useMemo(() => {
     if (!hasRevealOrder) return new Set(config.nodes.map((n) => n.id));
@@ -41,13 +43,17 @@ export function DiagramView({ config }: { config: DiagramConfig }) {
     <div className="flex flex-col gap-4" id="kp-diagram">
       <p className="text-sm text-muted-foreground">{config.description}</p>
 
-      <div className="overflow-x-auto rounded-xl border bg-card/50 p-6">
+      <div
+        className="max-w-full overflow-x-auto rounded-xl border bg-card/50 p-6"
+        data-testid="kp-diagram-viewport"
+      >
         <div
-          className="relative mx-auto"
+          className="relative mx-auto overflow-visible"
           style={{ width: layout.width, height: layout.height }}
+          data-testid="kp-diagram-canvas"
         >
           <svg
-            className="absolute inset-0"
+            className="absolute inset-0 overflow-visible"
             width={layout.width}
             height={layout.height}
             aria-hidden
@@ -62,16 +68,23 @@ export function DiagramView({ config }: { config: DiagramConfig }) {
                 markerHeight="7"
                 orient="auto-start-reverse"
               >
-                <path d="M 0 0 L 10 5 L 0 10 z" className="fill-muted-foreground/50" />
+                <path
+                  d="M 0 0 L 10 5 L 0 10 z"
+                  className="fill-muted-foreground/50"
+                />
               </marker>
             </defs>
             {config.edges
               .filter((e) => revealedIds.has(e.from) && revealedIds.has(e.to))
               .map((e) => {
+                const route = layout.routes.get(e.id);
+                if (!route) return null;
                 const from = layout.positions.get(e.from);
                 const to = layout.positions.get(e.to);
                 if (!from || !to) return null;
-                return <DiagramEdgeLine key={e.id} from={from} to={to} label={e.label} />;
+                return (
+                  <DiagramEdgeLine key={e.id} route={route} label={e.label} />
+                );
               })}
           </svg>
 
@@ -81,7 +94,8 @@ export function DiagramView({ config }: { config: DiagramConfig }) {
             return (
               <div
                 key={node.id}
-                className="absolute transition-opacity duration-300"
+                className="absolute z-10 transition-opacity duration-300"
+                data-node-id={node.id}
                 style={{
                   left: pos.x,
                   top: pos.y,
@@ -111,57 +125,55 @@ export function DiagramView({ config }: { config: DiagramConfig }) {
   );
 }
 
-const NODE_TYPE_CLASS: Record<NonNullable<DiagramNode['type']>, string> = {
-  default: 'border-border bg-card',
-  start: 'border-emerald-600/40 bg-emerald-600/5',
-  end: 'border-red-600/40 bg-red-600/5',
-  decision: 'border-amber-600/40 bg-amber-600/5',
+const NODE_TYPE_CLASS: Record<NonNullable<DiagramNode["type"]>, string> = {
+  default: "border-border bg-card",
+  start: "border-emerald-600/40 bg-emerald-600/5",
+  end: "border-red-600/40 bg-red-600/5",
+  decision: "border-amber-600/40 bg-amber-600/5",
 };
 
 function DiagramNodeBox({ node }: { node: DiagramNode }) {
   return (
     <div
-      className={`flex h-full w-full flex-col items-center justify-center rounded-lg border px-3 py-2 text-center text-sm shadow-sm ${NODE_TYPE_CLASS[node.type ?? 'default']}`}
+      className={`flex h-full w-full flex-col items-center justify-center rounded-lg border px-3 py-2 text-center text-sm shadow-sm ${NODE_TYPE_CLASS[node.type ?? "default"]}`}
       title={node.details}
     >
       <div className="line-clamp-2 font-medium">{node.label}</div>
-      {node.details && <div className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{node.details}</div>}
+      {node.details && (
+        <div className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+          {node.details}
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * Straight line for the common forward-flow case (child is in a strictly
- * later level); a side-arcing curve for a same-level or backward edge, so
- * it doesn't just draw a line straight through the intervening node boxes.
+ * Render a route produced by the pure layout module. Curved routes retain the
+ * original visual language while their control points remain deterministic.
  */
-function DiagramEdgeLine({ from, to, label }: { from: NodeRect; to: NodeRect; label?: string }) {
-  const forward = to.level > from.level;
-  let path: string;
-  let midX: number;
-  let midY: number;
-
-  if (forward) {
-    const x1 = from.x + NODE_WIDTH / 2;
-    const y1 = from.y + NODE_HEIGHT;
-    const x2 = to.x + NODE_WIDTH / 2;
-    const y2 = to.y;
-    path = `M ${x1} ${y1} L ${x2} ${y2}`;
-    midX = (x1 + x2) / 2;
-    midY = (y1 + y2) / 2;
-  } else {
-    // Same-level or backward: arc out to the right of both boxes so the
-    // curve doesn't cut through whatever sits between them.
-    const x1 = from.x + NODE_WIDTH;
-    const y1 = from.y + NODE_HEIGHT / 2;
-    const x2 = to.x + NODE_WIDTH;
-    const y2 = to.y + NODE_HEIGHT / 2;
-    const bow = Math.max(40, Math.abs(y2 - y1) / 2);
-    const cx = Math.max(x1, x2) + bow;
-    path = `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
-    midX = cx;
-    midY = (y1 + y2) / 2;
-  }
+function DiagramEdgeLine({
+  route,
+  label,
+}: {
+  route: DiagramEdgeRoute;
+  label?: string;
+}) {
+  const isCurve = route.controlX !== undefined;
+  const path = isCurve
+    ? `M ${route.points[0].x} ${route.points[0].y} C ${route.controlX} ${route.controlY ?? route.points[0].y}, ${route.controlX} ${route.controlY ?? route.points[1].y}, ${route.points[1].x} ${route.points[1].y}`
+    : route.points
+        .filter(
+          (point, index) =>
+            index === 0 ||
+            point.x !== route.points[index - 1].x ||
+            point.y !== route.points[index - 1].y,
+        )
+        .map(
+          (point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`,
+        )
+        .join(" ");
+  const labelPosition = route.labelPosition;
 
   return (
     <g>
@@ -170,20 +182,22 @@ function DiagramEdgeLine({ from, to, label }: { from: NodeRect; to: NodeRect; la
         className="fill-none stroke-muted-foreground/50"
         strokeWidth={1.5}
         markerEnd="url(#kp-diagram-arrow)"
+        data-edge-id={route.edgeId}
+        data-edge-kind={route.kind}
       />
-      {label && (
+      {label && labelPosition && (
         <g>
           <rect
-            x={midX - label.length * 3.2 - 4}
-            y={midY - 9}
+            x={labelPosition.x - label.length * 3.2 - 4}
+            y={labelPosition.y - 9}
             width={label.length * 6.4 + 8}
             height={16}
             rx={4}
             className="fill-card"
           />
           <text
-            x={midX}
-            y={midY + 3}
+            x={labelPosition.x}
+            y={labelPosition.y + 3}
             textAnchor="middle"
             className="fill-muted-foreground text-[10px]"
           >

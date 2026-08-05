@@ -1,11 +1,29 @@
 import type { CodeConfig } from '@/lib/types/widgets';
 import { getModelRequestHeaders } from '@/lib/client/model-headers';
 import type { JudgeReport } from './runner';
+import type { PublicCodeInsight } from '@/lib/personalization/types';
 
 export interface DiagnosisResult {
   likelyCause: string;
   hint: string;
   knowledgePoint: string;
+}
+
+export async function diagnoseStoredSubmission(
+  submissionId: string,
+): Promise<PublicCodeInsight | null> {
+  try {
+    const res = await fetch('/api/code-diagnose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getModelRequestHeaders() },
+      body: JSON.stringify({ submissionId }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.success && data.insight ? (data.insight as PublicCodeInsight) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

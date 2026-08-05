@@ -1,51 +1,69 @@
-import type { LanguageModel } from 'ai';
-import { createLogger } from '@/lib/logger';
-import { callLLM } from '@/lib/ai/llm';
-import { extractJson } from '@/lib/ai/extract-json';
-import { zodRetryValidate } from '@/lib/ai/schema-retry';
-import { buildPrompt } from '@/lib/prompts';
-import { knowledgePointSchema, KP_ID_PATTERN } from '@/lib/kp/schema';
-import type { ExplanationBlock, TeacherNotes } from '@/lib/kp/types';
-import { knowledgePointExists } from '@/lib/kp/store';
-import { generateLectureDecks } from '@/lib/lecture/generation/pipeline';
+import type { LanguageModel } from "ai";
+import { createLogger } from "@/lib/logger";
+import { callLLM } from "@/lib/ai/llm";
+import { extractJson } from "@/lib/ai/extract-json";
+import { zodRetryValidate } from "@/lib/ai/schema-retry";
+import { buildPrompt } from "@/lib/prompts";
+import { knowledgePointSchema, KP_ID_PATTERN } from "@/lib/kp/schema";
+import type { ExplanationBlock, TeacherNotes } from "@/lib/kp/types";
+import { knowledgePointExists } from "@/lib/kp/store";
+import { listPublishedKnowledgeConcepts } from "@/lib/knowledge/store";
+import { removeUnknownTaxonomyCandidates } from "@/lib/knowledge/sanitize";
+import { generateLectureDecks } from "@/lib/lecture/generation/pipeline";
 import {
+  attachGenerationTaskEvidence,
   completeGenerationTask,
   failGenerationTask,
   isCancelled,
   markRunning,
   savePartialResult,
-} from './tasks-store';
-import { clearTaskAbortController, registerTaskAbortController } from './task-abort';
+} from "./tasks-store";
+import {
+  clearTaskAbortController,
+  registerTaskAbortController,
+} from "./task-abort";
+import { createRetrievedEvidenceBundle } from "@/lib/knowledge-base/store";
+import { evidenceBundleToPromptJson } from "@/lib/knowledge-base/evidence";
 
-const log = createLogger('KpGenerateTask');
+const log = createLogger("KpGenerateTask");
 
 function flattenExplanation(blocks: ExplanationBlock[]): string {
   return blocks
     .map((b) => {
-      if (b.kind === 'prose') return b.markdown;
-      if (b.kind === 'example') return `【示例：${b.title}】\n${b.markdown}`;
-      const label = b.tone === 'warning' ? '易错提醒' : b.tone === 'misconception' ? '常见误区' : '提示';
+      if (b.kind === "prose") return b.markdown;
+      if (b.kind === "example") return `【示例：${b.title}】\n${b.markdown}`;
+      const label =
+        b.tone === "warning"
+          ? "易错提醒"
+          : b.tone === "misconception"
+            ? "常见误区"
+            : "提示";
       return `【${label}】${b.markdown}`;
     })
-    .join('\n\n');
+    .join("\n\n");
 }
 
-function flattenMisconceptions(misconceptions: TeacherNotes['misconceptions']): string {
+function flattenMisconceptions(
+  misconceptions: TeacherNotes["misconceptions"],
+): string {
   return misconceptions
-    .map((m, i) => `${i + 1}. 误区：${m.statement}\n   为什么错：${m.whyWrong}\n   如何纠正：${m.correction}`)
-    .join('\n');
+    .map(
+      (m, i) =>
+        `${i + 1}. 误区：${m.statement}\n   为什么错：${m.whyWrong}\n   如何纠正：${m.correction}`,
+    )
+    .join("\n");
 }
 
 function flattenSuggestions(suggestions: string[]): string {
-  return suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n');
+  return suggestions.map((s, i) => `${i + 1}. ${s}`).join("\n");
 }
 
 function slugify(input: string): string {
   return input
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 /**
@@ -56,7 +74,10 @@ function slugify(input: string): string {
  * ASCII topics and is a fallback, not the primary path.
  */
 function resolveId(topic: string, modelProposedId: unknown): string {
-  if (typeof modelProposedId === 'string' && KP_ID_PATTERN.test(modelProposedId)) {
+  if (
+    typeof modelProposedId === "string" &&
+    KP_ID_PATTERN.test(modelProposedId)
+  ) {
     return modelProposedId;
   }
   const fromTopic = slugify(topic);
@@ -73,11 +94,17 @@ function resolveId(topic: string, modelProposedId: unknown): string {
  * single LLM token is spent on the rest of the pipeline, is cheaper and
  * gives the teacher a chance to notice and rename before publishing.
  */
-async function resolveFreeId(baseId: string): Promise<{ id: string; renamed: boolean }> {
-  if (!(await knowledgePointExists(baseId))) return { id: baseId, renamed: false };
+async function resolveFreeId(
+  baseId: string,
+): Promise<{ id: string; renamed: boolean }> {
+  if (!(await knowledgePointExists(baseId)))
+    return { id: baseId, renamed: false };
   for (let n = 2; n <= 20; n++) {
     const candidate = `${baseId}-${n}`;
-    if (KP_ID_PATTERN.test(candidate) && !(await knowledgePointExists(candidate))) {
+    if (
+      KP_ID_PATTERN.test(candidate) &&
+      !(await knowledgePointExists(candidate))
+    ) {
       return { id: candidate, renamed: true };
     }
   }
@@ -105,17 +132,40 @@ export interface RunGenerationTaskInput {
  * cancel during a slow in-flight call return in seconds instead of waiting
  * for the call to finish on its own before the next checkpoint.
  */
-export async function runGenerationTask(input: RunGenerationTaskInput): Promise<void> {
+export async function runGenerationTask(
+  input: RunGenerationTaskInput,
+): Promise<void> {
   const { taskId, model, topic, module, difficultyHint } = input;
   const controller = new AbortController();
   registerTaskAbortController(taskId, controller);
 
   try {
-    markRunning(taskId, 'kp-author');
+    markRunning(taskId, "kp-author");
 
-    const prompt = buildPrompt('kp-author', { topic, module, difficultyHint });
+    const taxonomyCatalog = listPublishedKnowledgeConcepts().map((concept) => ({
+      id: concept.id,
+      title: concept.title,
+      moduleId: concept.moduleId,
+      aliases: concept.aliases,
+    }));
+    const evidenceBundle = createRetrievedEvidenceBundle(undefined, {
+      purpose: "kp_generation",
+      query: [topic, module, difficultyHint].filter(Boolean).join(" "),
+      moduleIds: module ? [] : undefined,
+    });
+    attachGenerationTaskEvidence(taskId, evidenceBundle.id);
+    const prompt = buildPrompt("kp-author", {
+      topic,
+      module,
+      difficultyHint,
+      taxonomyCatalog,
+      evidenceBundle: evidenceBundleToPromptJson(evidenceBundle),
+    });
     if (!prompt) {
-      failGenerationTask(taskId, 'Failed to load the kp-author prompt template');
+      failGenerationTask(
+        taskId,
+        "Failed to load the kp-author prompt template",
+      );
       return;
     }
 
@@ -133,7 +183,7 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
         maxOutputTokens: 16000,
         abortSignal: controller.signal,
       },
-      'kp-author',
+      "kp-author",
       {
         retries: 1,
         // Mirrors the schemaVersion/status/id forcing done below on the real
@@ -146,8 +196,8 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
           patch: (parsed) => ({
             ...(parsed as Record<string, unknown>),
             schemaVersion: 1,
-            status: 'draft',
-            id: 'retry-placeholder',
+            status: "draft",
+            id: "retry-placeholder",
           }),
         }),
       },
@@ -155,7 +205,7 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
       // non-toggleable ones (Kimi K3) the provider still applies it as a
       // budget hint rather than a true off-switch, which is why the output
       // budget above is generous rather than relying on this alone.
-      { mode: 'disabled', enabled: false },
+      { mode: "disabled", enabled: false },
     );
 
     if (isCancelled(taskId)) return;
@@ -164,8 +214,11 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
     try {
       parsed = extractJson(text);
     } catch (error) {
-      log.warn('Failed to parse kp-author JSON output', error);
-      failGenerationTask(taskId, `Model did not return valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+      log.warn("Failed to parse kp-author JSON output", error);
+      failGenerationTask(
+        taskId,
+        `Model did not return valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+      );
       return;
     }
 
@@ -175,14 +228,40 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
     const candidate = {
       ...parsedObj,
       schemaVersion: 1,
-      status: 'draft',
+      status: "draft",
       id,
     };
 
-    const result = knowledgePointSchema.safeParse(candidate);
+    const candidateResult = knowledgePointSchema.safeParse(candidate);
+    if (!candidateResult.success) {
+      log.warn(
+        "Generated knowledge point failed schema validation",
+        candidateResult.error.message,
+      );
+      failGenerationTask(
+        taskId,
+        `Generated content did not match the knowledge-point schema: ${candidateResult.error.message}`,
+      );
+      return;
+    }
+    const publishedConceptIds = new Set(
+      listPublishedKnowledgeConcepts().map((concept) => concept.id),
+    );
+    const cleanedCandidate = removeUnknownTaxonomyCandidates(
+      candidateResult.data,
+      publishedConceptIds,
+    );
+
+    const result = knowledgePointSchema.safeParse(cleanedCandidate);
     if (!result.success) {
-      log.warn('Generated knowledge point failed schema validation', result.error.message);
-      failGenerationTask(taskId, `Generated content did not match the knowledge-point schema: ${result.error.message}`);
+      log.warn(
+        "Cleaned knowledge point failed schema validation",
+        result.error.message,
+      );
+      failGenerationTask(
+        taskId,
+        `Generated content did not match the knowledge-point schema: ${result.error.message}`,
+      );
       return;
     }
 
@@ -191,7 +270,7 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
     // real content at this point, before the slower lecture-deck stage even
     // starts — a failure or cancel after this doesn't lose them.
     savePartialResult(taskId, result.data);
-    markRunning(taskId, 'lecture-decks');
+    markRunning(taskId, "lecture-decks");
 
     // Second pipeline stage: turn the explanation/teacherNotes kp-author just
     // produced into two independent lecture decks (real PPT scenes + 课堂动作
@@ -202,7 +281,9 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
       title: result.data.title,
       module: result.data.module,
       explanationText: flattenExplanation(result.data.explanation),
-      misconceptions: flattenMisconceptions(result.data.teacherNotes.misconceptions),
+      misconceptions: flattenMisconceptions(
+        result.data.teacherNotes.misconceptions,
+      ),
       suggestions: flattenSuggestions(result.data.teacherNotes.suggestions),
       stageId: result.data.id,
       abortSignal: controller.signal,
@@ -221,21 +302,32 @@ export async function runGenerationTask(input: RunGenerationTaskInput): Promise<
       // own schema inside generateLectureDecks) — ship the knowledge point
       // without decks rather than failing generation outright.
       log.error(
-        'Assembled lecture decks failed schema validation, shipping without them',
+        "Assembled lecture decks failed schema validation, shipping without them",
         withLecture.error.message,
       );
-      completeGenerationTask(taskId, { knowledgePoint: result.data, idRenamed: renamed, baseId });
+      completeGenerationTask(taskId, {
+        knowledgePoint: result.data,
+        idRenamed: renamed,
+        baseId,
+      });
       return;
     }
 
-    completeGenerationTask(taskId, { knowledgePoint: withLecture.data, idRenamed: renamed, baseId });
+    completeGenerationTask(taskId, {
+      knowledgePoint: withLecture.data,
+      idRenamed: renamed,
+      baseId,
+    });
   } catch (error) {
     // A deliberate cancel aborts the in-flight call, which throws here too —
     // requestCancel() already set the row to 'cancelled', so don't overwrite
     // that with 'failed'.
     if (!isCancelled(taskId)) {
-      log.error('Knowledge point generation task failed:', error);
-      failGenerationTask(taskId, error instanceof Error ? error.message : String(error));
+      log.error("Knowledge point generation task failed:", error);
+      failGenerationTask(
+        taskId,
+        error instanceof Error ? error.message : String(error),
+      );
     }
   } finally {
     clearTaskAbortController(taskId);

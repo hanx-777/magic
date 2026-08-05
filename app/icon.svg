@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title>MAGIC</title>
+  <rect width="64" height="64" rx="16" fill="#D46A45"/>
+  <path fill="#FFF9F2" d="M16 45V20l16 12 16-12v25h-7V33L32 41 23 33v12z"/>
+  <circle cx="14" cy="12" r="2.5" fill="#F7D99B"/>
+  <circle cx="50" cy="12" r="2.5" fill="#F7D99B"/>
+</svg>

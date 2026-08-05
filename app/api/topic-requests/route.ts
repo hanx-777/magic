@@ -2,7 +2,6 @@ import { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { getSessionFromRequest, requireRole } from '@/lib/auth/server';
-import { authDisabled } from '@/lib/auth/session';
 import { isStudentActive } from '@/lib/students/store';
 import { KP_ID_PATTERN } from '@/lib/kp/schema';
 import { validateTopic } from '@/lib/topics/normalize';
@@ -48,9 +47,6 @@ export async function POST(req: NextRequest) {
     return apiError('INVALID_REQUEST', 400, '补充说明太长了');
   }
 
-  if (authDisabled()) {
-    return apiSuccess({ recorded: false, reason: 'auth-disabled' });
-  }
   if (session.role !== 'student') {
     return apiSuccess({ recorded: false, reason: 'not-a-student' });
   }
@@ -94,7 +90,7 @@ export async function GET(req: NextRequest) {
     return apiSuccess({ requests: listTopicRequests() });
   }
   return apiSuccess({
-    mine: authDisabled() ? [] : listStudentTopicRequests(session.sub),
+    mine: listStudentTopicRequests(session.sub),
     open: listOpenTopics(),
   });
 }
@@ -165,7 +161,7 @@ export async function DELETE(req: NextRequest) {
   if (!session) return apiError('INVALID_REQUEST', 401, '请先登录');
   const id = req.nextUrl.searchParams.get('id');
   if (!id) return apiError('MISSING_REQUIRED_FIELD', 400, '缺少 id');
-  if (authDisabled() || session.role !== 'student') return apiSuccess({ withdrawn: false });
+  if (session.role !== 'student') return apiSuccess({ withdrawn: false });
 
   withdrawVote(id, session.sub);
   return apiSuccess({ withdrawn: true });

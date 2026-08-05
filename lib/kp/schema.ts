@@ -1,11 +1,21 @@
-import { z } from 'zod';
-import { validateScene } from '@openmaic/dsl';
-import type { LectureScene } from '@/lib/lecture/playback-engine';
+import { z } from "zod";
+import { validateScene } from "@openmaic/dsl";
+import type { LectureScene } from "@/lib/lecture/playback-engine";
 
-const WIDGET_TYPES = ['diagram', 'code', 'simulation', 'game', 'visualization3d', 'procedural-skill'];
+const WIDGET_TYPES = [
+  "diagram",
+  "code",
+  "simulation",
+  "game",
+  "visualization3d",
+  "procedural-skill",
+];
+
+/** A knowledge-point id, in the shape it takes on disk: content/knowledge-points/<id>.json. */
+export const KP_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /**
@@ -20,20 +30,25 @@ function isObject(v: unknown): v is Record<string, unknown> {
  */
 function isValidLectureScene(val: unknown): val is LectureScene {
   if (!isObject(val)) return false;
-  if (typeof val.id !== 'string' || !val.id) return false;
-  if (typeof val.stageId !== 'string' || !val.stageId) return false;
-  if (typeof val.title !== 'string' || !val.title) return false;
-  if (typeof val.order !== 'number') return false;
+  if (typeof val.id !== "string" || !val.id) return false;
+  if (typeof val.stageId !== "string" || !val.stageId) return false;
+  if (typeof val.title !== "string" || !val.title) return false;
+  if (typeof val.order !== "number") return false;
   if (val.actions !== undefined && !Array.isArray(val.actions)) return false;
 
-  if (val.type === 'slide' || val.type === 'quiz') {
+  if (val.type === "slide" || val.type === "quiz") {
     return validateScene(val).valid;
   }
-  if (val.type === 'interactive') {
+  if (val.type === "interactive") {
     const content = val.content;
-    if (!isObject(content) || content.type !== 'interactive') return false;
-    if (typeof content.html !== 'string' || content.html.length === 0) return false;
-    if (typeof content.widgetType !== 'string' || !WIDGET_TYPES.includes(content.widgetType)) return false;
+    if (!isObject(content) || content.type !== "interactive") return false;
+    if (typeof content.html !== "string" || content.html.length === 0)
+      return false;
+    if (
+      typeof content.widgetType !== "string" ||
+      !WIDGET_TYPES.includes(content.widgetType)
+    )
+      return false;
     return true;
   }
   return false;
@@ -46,9 +61,30 @@ const quizOptionSchema = z.object({
   value: z.string(),
 });
 
+const assessmentTagSchema = z.object({
+  conceptId: z
+    .string()
+    .regex(KP_ID_PATTERN, "conceptId must be a kebab-case slug"),
+  weight: z.number(),
+  evidenceType: z.enum([
+    "recall",
+    "comprehension",
+    "application",
+    "analysis",
+    "debugging",
+  ]),
+  expectedDifficulty: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+  ]),
+});
+
 const conceptCheckQuestionSchema = z.object({
   id: z.string(),
-  type: z.enum(['single', 'multiple']),
+  type: z.enum(["single", "multiple"]),
   question: z.string(),
   options: z.array(quizOptionSchema).optional(),
   answer: z.array(z.string()).optional(),
@@ -56,6 +92,7 @@ const conceptCheckQuestionSchema = z.object({
   commentPrompt: z.string().optional(),
   hasAnswer: z.boolean().optional(),
   points: z.number().optional(),
+  assessmentTags: z.array(assessmentTagSchema).optional(),
 });
 
 const diagramNodeSchema = z.object({
@@ -63,7 +100,7 @@ const diagramNodeSchema = z.object({
   label: z.string(),
   position: z.object({ x: z.number(), y: z.number() }).optional(),
   details: z.string().optional(),
-  type: z.enum(['default', 'decision', 'start', 'end']).optional(),
+  type: z.enum(["default", "decision", "start", "end"]).optional(),
 });
 
 const diagramEdgeSchema = z.object({
@@ -74,8 +111,8 @@ const diagramEdgeSchema = z.object({
 });
 
 const diagramConfigSchema = z.object({
-  type: z.literal('diagram'),
-  diagramType: z.enum(['flowchart', 'mindmap', 'hierarchy', 'system']),
+  type: z.literal("diagram"),
+  diagramType: z.enum(["flowchart", "mindmap", "hierarchy", "system"]),
   description: z.string(),
   nodes: z.array(diagramNodeSchema),
   edges: z.array(diagramEdgeSchema),
@@ -91,22 +128,28 @@ const codeTestCaseSchema = z.object({
 });
 
 const codeConfigSchema = z.object({
-  type: z.literal('code'),
-  language: z.literal('python'),
+  type: z.literal("code"),
+  language: z.literal("python"),
   description: z.string(),
   starterCode: z.string(),
   testCases: z.array(codeTestCaseSchema).min(1),
   hints: z.array(z.string()),
   solution: z.string(),
+  assessmentTags: z.array(assessmentTagSchema).optional(),
 });
 
-const explanationBlockSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('prose'), id: z.string(), markdown: z.string() }),
-  z.object({ kind: z.literal('example'), id: z.string(), title: z.string(), markdown: z.string() }),
+const explanationBlockSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("prose"), id: z.string(), markdown: z.string() }),
   z.object({
-    kind: z.literal('callout'),
+    kind: z.literal("example"),
     id: z.string(),
-    tone: z.enum(['tip', 'warning', 'misconception']),
+    title: z.string(),
+    markdown: z.string(),
+  }),
+  z.object({
+    kind: z.literal("callout"),
+    id: z.string(),
+    tone: z.enum(["tip", "warning", "misconception"]),
     markdown: z.string(),
   }),
 ]);
@@ -121,7 +164,7 @@ const explanationBlockSchema = z.discriminatedUnion('kind', [
  * element it can't render (see SlideElement.tsx's `default: return null`).
  */
 const lectureSceneSchema = z.custom<LectureScene>(isValidLectureScene, {
-  message: 'invalid lecture scene',
+  message: "invalid lecture scene",
 });
 
 const lectureDeckSchema = z.object({
@@ -130,22 +173,34 @@ const lectureDeckSchema = z.object({
 
 const teacherNotesSchema = z.object({
   misconceptions: z.array(
-    z.object({ statement: z.string(), whyWrong: z.string(), correction: z.string() }),
+    z.object({
+      statement: z.string(),
+      whyWrong: z.string(),
+      correction: z.string(),
+    }),
   ),
   suggestions: z.array(z.string()),
 });
 
-/** A knowledge-point id, in the shape it takes on disk: content/knowledge-points/<id>.json. */
-export const KP_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
 export const knowledgePointSchema = z.object({
   schemaVersion: z.literal(1),
-  id: z.string().regex(KP_ID_PATTERN, 'id must be a kebab-case slug'),
+  id: z.string().regex(KP_ID_PATTERN, "id must be a kebab-case slug"),
   title: z.string().min(1),
   module: z.string().min(1),
-  difficulty: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  difficulty: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+  ]),
   prerequisites: z.array(z.string()),
-  status: z.enum(['draft', 'published']),
+  conceptIds: z
+    .array(
+      z.string().regex(KP_ID_PATTERN, "conceptId must be a kebab-case slug"),
+    )
+    .optional(),
+  status: z.enum(["draft", "published"]),
   // Backward-compatible: existing hand-authored content predates these
   // fields and still validates, falling back to `explanation` at render time.
   studentLecture: lectureDeckSchema.default({ scenes: [] }),

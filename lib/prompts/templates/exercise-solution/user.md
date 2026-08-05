@@ -24,4 +24,8 @@
 请针对这个追问回答。`solution` 字段写针对追问的解释即可，不必重复整道题的完整解答。
 {{/if}}
 
+## EvidenceBundle（只能引用这里列出的标签；没有 [S#] 时不要编造课程来源）
+
+{{evidenceBundle}}
+
 按 system 里定义的 JSON 结构输出。

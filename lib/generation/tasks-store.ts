@@ -1,6 +1,6 @@
-import { randomUUID } from 'crypto';
-import { getDb } from '@/lib/db';
-import type { KnowledgePoint } from '@/lib/kp/types';
+import { randomUUID } from "crypto";
+import { getDb } from "@/lib/db";
+import type { KnowledgePoint } from "@/lib/kp/types";
 
 /**
  * P3: task-ifies /api/kp/generate. A single POST used to block for the
@@ -12,8 +12,13 @@ import type { KnowledgePoint } from '@/lib/kp/types';
  * its progress to this row for /teach to poll.
  */
 
-export type GenerationStage = 'kp-author' | 'lecture-decks' | 'done';
-export type GenerationStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+export type GenerationStage = "kp-author" | "lecture-decks" | "done";
+export type GenerationStatus =
+  | "pending"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
 
 export interface GenerationTask {
   id: string;
@@ -29,8 +34,13 @@ export interface GenerationTask {
    * failure or a cancel after this point doesn't lose it.
    */
   partialResult: Partial<KnowledgePoint> | null;
-  result: { knowledgePoint: KnowledgePoint; idRenamed: boolean; baseId: string } | null;
+  result: {
+    knowledgePoint: KnowledgePoint;
+    idRenamed: boolean;
+    baseId: string;
+  } | null;
   error: string | null;
+  evidenceBundleId: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -45,6 +55,7 @@ interface Row {
   partial_result: string | null;
   result: string | null;
   error: string | null;
+  evidence_bundle_id: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -60,6 +71,7 @@ function toTask(r: Row): GenerationTask {
     partialResult: r.partial_result ? JSON.parse(r.partial_result) : null,
     result: r.result ? JSON.parse(r.result) : null,
     error: r.error,
+    evidenceBundleId: r.evidence_bundle_id,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -76,12 +88,21 @@ export function createGenerationTask(input: {
   db.prepare(
     `INSERT INTO generation_tasks (id, status, stage, topic, module, difficulty_hint, created_at, updated_at)
      VALUES (?, 'pending', 'kp-author', ?, ?, ?, ?, ?)`,
-  ).run(id, input.topic, input.module ?? null, input.difficultyHint ?? null, now, now);
+  ).run(
+    id,
+    input.topic,
+    input.module ?? null,
+    input.difficultyHint ?? null,
+    now,
+    now,
+  );
   return getGenerationTask(id)!;
 }
 
 export function getGenerationTask(id: string): GenerationTask | null {
-  const row = getDb().prepare('SELECT * FROM generation_tasks WHERE id = ?').get(id) as Row | undefined;
+  const row = getDb()
+    .prepare("SELECT * FROM generation_tasks WHERE id = ?")
+    .get(id) as Row | undefined;
   return row ? toTask(row) : null;
 }
 
@@ -109,10 +130,14 @@ export function listDashboardGenerationTasks(limit = 5): GenerationTask[] {
   return rows
     .map(toTask)
     .filter((task) => {
-      if (task.status === 'pending' || task.status === 'running' || task.status === 'failed') {
+      if (
+        task.status === "pending" ||
+        task.status === "running" ||
+        task.status === "failed"
+      ) {
         return true;
       }
-      if (task.status !== 'succeeded') return false;
+      if (task.status !== "succeeded") return false;
 
       const resultId = task.result?.knowledgePoint.id;
       if (!resultId) return false;
@@ -132,7 +157,10 @@ export function markRunning(id: string, stage: GenerationStage): void {
     .run(stage, Date.now(), id);
 }
 
-export function savePartialResult(id: string, partial: Partial<KnowledgePoint>): void {
+export function savePartialResult(
+  id: string,
+  partial: Partial<KnowledgePoint>,
+): void {
   getDb()
     .prepare(
       `UPDATE generation_tasks SET partial_result = ?, updated_at = ?
@@ -141,12 +169,28 @@ export function savePartialResult(id: string, partial: Partial<KnowledgePoint>):
     .run(JSON.stringify(partial), Date.now(), id);
 }
 
+export function attachGenerationTaskEvidence(
+  id: string,
+  evidenceBundleId: string,
+): void {
+  getDb()
+    .prepare(
+      `UPDATE generation_tasks SET evidence_bundle_id = ?, updated_at = ?
+        WHERE id = ?`,
+    )
+    .run(evidenceBundleId, Date.now(), id);
+}
+
 /** Scoped away from 'cancelled': a cancel that lands while the last stage is
  * already finishing must win — the teacher asked to stop, so a result that
  * arrives a beat later must not silently un-cancel the task. */
 export function completeGenerationTask(
   id: string,
-  result: { knowledgePoint: KnowledgePoint; idRenamed: boolean; baseId: string },
+  result: {
+    knowledgePoint: KnowledgePoint;
+    idRenamed: boolean;
+    baseId: string;
+  },
 ): void {
   getDb()
     .prepare(
@@ -180,10 +224,10 @@ export function requestCancel(id: string): boolean {
 }
 
 export function isCancelled(id: string): boolean {
-  const row = getDb().prepare('SELECT status FROM generation_tasks WHERE id = ?').get(id) as
-    | { status: GenerationStatus }
-    | undefined;
-  return row?.status === 'cancelled';
+  const row = getDb()
+    .prepare("SELECT status FROM generation_tasks WHERE id = ?")
+    .get(id) as { status: GenerationStatus } | undefined;
+  return row?.status === "cancelled";
 }
 
 /**
@@ -199,9 +243,11 @@ export function isCancelled(id: string): boolean {
  */
 export const GENERATION_STALE_MS = 10 * 60 * 1000;
 
-export function isGenerationTaskStale(task: Pick<GenerationTask, 'status' | 'updatedAt'>): boolean {
+export function isGenerationTaskStale(
+  task: Pick<GenerationTask, "status" | "updatedAt">,
+): boolean {
   return (
-    (task.status === 'pending' || task.status === 'running') &&
+    (task.status === "pending" || task.status === "running") &&
     Date.now() - task.updatedAt > GENERATION_STALE_MS
   );
 }

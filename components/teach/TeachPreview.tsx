@@ -1,17 +1,19 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { KnowledgePointPage } from '@/components/knowledge/KnowledgePointPage';
-import { ModuleTabs } from '@/components/knowledge/ModuleTabs';
-import { TeacherNotesEditor } from './TeacherNotesEditor';
-import { SiteBrand } from '@/components/site-brand';
-import { GlobalControls } from '@/components/global-controls';
-import { LecturePlayer } from '@/components/lecture/LecturePlayer';
-import { cn } from '@/lib/utils';
-import type { KnowledgePoint } from '@/lib/kp/types';
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { KnowledgePointPage } from "@/components/knowledge/KnowledgePointPage";
+import { ModuleTabs } from "@/components/knowledge/ModuleTabs";
+import { TeacherNotesEditor } from "./TeacherNotesEditor";
+import { SiteBrand } from "@/components/site-brand";
+import { GlobalControls } from "@/components/global-controls";
+import { LecturePlayer } from "@/components/lecture/LecturePlayer";
+import { cn } from "@/lib/utils";
+import type { KnowledgePoint } from "@/lib/kp/types";
+import type { KnowledgeConcept } from "@/lib/knowledge/types";
+import { KnowledgeTaxonomyEditor } from "./KnowledgeTaxonomyEditor";
 
-type PreviewMode = 'student' | 'teacher';
+type PreviewMode = "student" | "teacher";
 
 export interface TeachPreviewProps {
   draft: KnowledgePoint;
@@ -26,6 +28,7 @@ export interface TeachPreviewProps {
   onRegenerate: () => void;
   onPublish: () => void;
   publishing?: boolean;
+  taxonomyCatalog?: KnowledgeConcept[];
 }
 
 /**
@@ -46,8 +49,9 @@ export function TeachPreview({
   onRegenerate,
   onPublish,
   publishing = false,
+  taxonomyCatalog = [],
 }: TeachPreviewProps) {
-  const [previewMode, setPreviewMode] = useState<PreviewMode>('student');
+  const [previewMode, setPreviewMode] = useState<PreviewMode>("student");
 
   return (
     <div className="flex h-dvh flex-col">
@@ -61,9 +65,9 @@ export function TeachPreview({
               </span>
             )}
             <p className="truncate text-sm text-muted-foreground">
-              {previewMode === 'student'
-                ? `学生演示 — 学生打开 /learn/${draft.id} 会看到这个页面`
-                : '教师演示 — 仅教师可见，用于备课预演，学生看不到这份内容'}
+              {previewMode === "student"
+                ? `学生演示 — 下方页面是学生打开 /learn/${draft.id} 看到的内容`
+                : "教师演示 — 仅教师可见，用于备课预演，学生看不到这份内容"}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -77,8 +81,12 @@ export function TeachPreview({
             <Button variant="outline" size="sm" onClick={onRegenerate}>
               重新生成
             </Button>
-            <Button size="sm" onClick={onPublish} disabled={publishing || !!validationError}>
-              {publishing ? '发布中…' : isReedit ? '保存并发布' : '确认发布'}
+            <Button
+              size="sm"
+              onClick={onPublish}
+              disabled={publishing || !!validationError}
+            >
+              {publishing ? "发布中…" : isReedit ? "保存并发布" : "确认发布"}
             </Button>
             <span className="mx-1 h-4 w-px bg-border" aria-hidden />
             <GlobalControls compact />
@@ -89,8 +97,8 @@ export function TeachPreview({
         <div className="flex w-fit gap-1 rounded-lg bg-muted/60 p-1">
           {(
             [
-              ['student', '学生演示'],
-              ['teacher', '教师演示'],
+              ["student", "学生演示"],
+              ["teacher", "教师演示"],
             ] as const
           ).map(([mode, label]) => (
             <button
@@ -98,8 +106,10 @@ export function TeachPreview({
               type="button"
               onClick={() => setPreviewMode(mode)}
               className={cn(
-                'rounded-md px-3 py-1 text-xs font-medium transition-colors',
-                previewMode === mode ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                "rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                previewMode === mode
+                  ? "bg-background shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {label}
@@ -108,13 +118,31 @@ export function TeachPreview({
         </div>
       </div>
 
-      {previewMode === 'student' && (
-        <div className="min-h-0 flex-1">
-          <KnowledgePointPage kp={draft} embedded editable onDraftChange={onDraftChange} />
+      {previewMode === "student" && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex min-h-full flex-col">
+            {taxonomyCatalog.length > 0 && (
+              <div className="border-b bg-background px-6 py-4">
+                <KnowledgeTaxonomyEditor
+                  draft={draft}
+                  concepts={taxonomyCatalog}
+                  onDraftChange={onDraftChange}
+                />
+              </div>
+            )}
+            <div className="min-h-0 flex-1">
+              <KnowledgePointPage
+                kp={draft}
+                embedded
+                editable
+                onDraftChange={onDraftChange}
+              />
+            </div>
+          </div>
         </div>
       )}
 
-      {previewMode === 'teacher' && (
+      {previewMode === "teacher" && (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-10">
             <header className="flex flex-col gap-1.5">
@@ -123,7 +151,10 @@ export function TeachPreview({
             </header>
 
             {draft.teacherLecture.scenes.length > 0 ? (
-              <LecturePlayer key={`${draft.id}-teacher`} scenes={draft.teacherLecture.scenes} />
+              <LecturePlayer
+                key={`${draft.id}-teacher`}
+                scenes={draft.teacherLecture.scenes}
+              />
             ) : (
               <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
                 这次生成没有产出教师端演示（不影响发布，学生端内容仍然完整）。
@@ -131,7 +162,9 @@ export function TeachPreview({
             )}
 
             <div className="rounded-xl border border-dashed p-6">
-              <p className="mb-3 text-xs font-semibold text-muted-foreground">仅教师可见，学生页面不会显示</p>
+              <p className="mb-3 text-xs font-semibold text-muted-foreground">
+                仅教师可见，学生页面不会显示
+              </p>
               <ModuleTabs
                 preview={
                   <div className="flex flex-col gap-4">
@@ -141,8 +174,12 @@ export function TeachPreview({
                         {draft.teacherNotes.misconceptions.map((m, i) => (
                           <li key={i} className="rounded-lg bg-muted/40 p-2.5">
                             <p className="font-medium">{m.statement}</p>
-                            <p className="text-muted-foreground">为什么错：{m.whyWrong}</p>
-                            <p className="text-muted-foreground">如何纠正：{m.correction}</p>
+                            <p className="text-muted-foreground">
+                              为什么错：{m.whyWrong}
+                            </p>
+                            <p className="text-muted-foreground">
+                              如何纠正：{m.correction}
+                            </p>
                           </li>
                         ))}
                       </ul>
@@ -160,7 +197,9 @@ export function TeachPreview({
                 editor={
                   <TeacherNotesEditor
                     notes={draft.teacherNotes}
-                    onChange={(next) => onDraftChange((kp) => void (kp.teacherNotes = next))}
+                    onChange={(next) =>
+                      onDraftChange((kp) => void (kp.teacherNotes = next))
+                    }
                   />
                 }
               />

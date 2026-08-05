@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   codeRunnerText,
+  hintLevelForSubmission,
   visiblePublicTestCases,
 } from "@/components/code-judge/PyodideRunner";
 import type { CodeConfig } from "@/lib/types/widgets";
@@ -12,6 +13,8 @@ describe("code runner Chinese UI", () => {
     expect(codeRunnerText.verdict.AC).toBe("通过");
     expect(codeRunnerText.verdict.WA).toBe("答案错误");
     expect(codeRunnerText.hintButton(2, 3)).toBe("查看第 2/3 层提示");
+    expect(hintLevelForSubmission(3)).toBe(3);
+    expect(hintLevelForSubmission(-1)).toBe(0);
   });
 
   it("shows only public tests before running", () => {

@@ -10,6 +10,7 @@ import type {
   StudioWorkspaceState,
 } from "./studio-schema";
 import { studioPlanSchema } from "./studio-schema";
+import { recordExplainLearningEvidence } from "@/lib/knowledge-tracing/progress-events";
 
 export type StudioArtifactKind = "intake" | "plan" | "review" | "solution";
 
@@ -36,8 +37,10 @@ export interface StudioSession {
   updatedAt: number;
 }
 
-export interface PublicStudioSession
-  extends Omit<StudioSession, "artifacts" | "independentPassedAt"> {
+export interface PublicStudioSession extends Omit<
+  StudioSession,
+  "artifacts" | "independentPassedAt"
+> {
   artifacts: Partial<Record<StudioArtifactKind, unknown>> & {
     plan?: StudioPlanPublic;
   };
@@ -190,8 +193,11 @@ export function toPublicStudioSession(
   session: StudioSession,
   events: readonly LearningEvent[] = listLearningEvents(session.id),
 ): PublicStudioSession {
-  const { independentPassedAt: _independentPassedAt, artifacts, ...rest } =
-    session;
+  const {
+    independentPassedAt: _independentPassedAt,
+    artifacts,
+    ...rest
+  } = session;
   const { plan: _plan, solution: _solution, ...safeArtifacts } = artifacts;
   const publicArtifacts: PublicStudioSession["artifacts"] = {
     ...safeArtifacts,
@@ -565,6 +571,35 @@ export function recordLearningEvent(input: {
       db.prepare(
         "UPDATE explain_requests SET initial_code = ?, updated_at = ? WHERE id = ?",
       ).run(submittedCode, row.created_at, input.requestId);
+    }
+
+    if (input.type !== "validation_passed") {
+      const explainEventTypes = new Set([
+        "checkpoint_completed",
+        "code_run",
+        "trace_completed",
+        "hint_revealed",
+        "solution_revealed",
+      ]);
+      if (explainEventTypes.has(input.type)) {
+        const stepId = eventPayload.stepId;
+        const parsedPlan = studioPlanSchema.safeParse(session.artifacts.plan);
+        const step =
+          parsedPlan.success && typeof stepId === "string"
+            ? parsedPlan.data.steps.find((item) => item.id === stepId)
+            : undefined;
+        recordExplainLearningEvidence({
+          studentId: input.studentId,
+          requestId: input.requestId,
+          kpId: session.kpId,
+          eventId: row.id,
+          eventType: input.type,
+          payload: eventPayload,
+          stepType: step?.type,
+          occurredAt: row.created_at,
+          db,
+        });
+      }
     }
 
     if (allPublicTestsPassed) {

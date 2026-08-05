@@ -1,18 +1,19 @@
-import { NextRequest } from 'next/server';
-import { createLogger } from '@/lib/logger';
-import { apiError, apiSuccess } from '@/lib/server/api-response';
-import { requireRole } from '@/lib/auth/server';
-import { resolveModelFromRequest } from '@/lib/server/resolve-model';
-import { runGenerationTask } from '@/lib/generation/run-task';
-import { abortTask } from '@/lib/generation/task-abort';
+import { NextRequest } from "next/server";
+import { createLogger } from "@/lib/logger";
+import { apiError, apiSuccess } from "@/lib/server/api-response";
+import { requireRole } from "@/lib/auth/server";
+import { resolveModelFromRequest } from "@/lib/server/resolve-model";
+import { runGenerationTask } from "@/lib/generation/run-task";
+import { abortTask } from "@/lib/generation/task-abort";
+import { knowledgePointSchema } from "@/lib/kp/schema";
 import {
   createGenerationTask,
   getGenerationTask,
   isGenerationTaskStale,
   requestCancel,
-} from '@/lib/generation/tasks-store';
+} from "@/lib/generation/tasks-store";
 
-const log = createLogger('KpGenerate');
+const log = createLogger("KpGenerate");
 
 /**
  * P3: task-ified. A single POST used to block the teacher's browser for the
@@ -30,7 +31,8 @@ export async function POST(req: NextRequest) {
   // content, so they should not be the only ones relying on a single string
   // match in one file — the lower-value roster and export routes already
   // re-check, which had the protection exactly inverted.
-  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+  if (!(await requireRole(req, "teacher")))
+    return apiError("INVALID_REQUEST", 403, "需要教师权限");
 
   try {
     const body = await req.json();
@@ -41,7 +43,7 @@ export async function POST(req: NextRequest) {
     };
 
     if (!topic || !topic.trim()) {
-      return apiError('MISSING_REQUIRED_FIELD', 400, 'topic is required');
+      return apiError("MISSING_REQUIRED_FIELD", 400, "topic is required");
     }
 
     // Resolved here, inside the request that still has the real headers
@@ -50,10 +52,14 @@ export async function POST(req: NextRequest) {
     // this after the response has been sent.
     let languageModel;
     try {
-      const resolved = await resolveModelFromRequest(req, body, 'kp-author');
+      const resolved = await resolveModelFromRequest(req, body, "kp-author");
       languageModel = resolved.model;
     } catch (error) {
-      return apiError('INVALID_REQUEST', 401, error instanceof Error ? error.message : String(error));
+      return apiError(
+        "INVALID_REQUEST",
+        401,
+        error instanceof Error ? error.message : String(error),
+      );
     }
 
     const task = createGenerationTask({ topic, module, difficultyHint });
@@ -62,31 +68,55 @@ export async function POST(req: NextRequest) {
     // here is still caught internally by runGenerationTask itself (it writes
     // failGenerationTask before returning), so this is just a belt-and-
     // braces net against a bug in the task-status bookkeeping itself.
-    void runGenerationTask({ taskId: task.id, model: languageModel, topic, module, difficultyHint }).catch(
-      (error) => log.error(`Task ${task.id} crashed outside its own error handling:`, error),
+    void runGenerationTask({
+      taskId: task.id,
+      model: languageModel,
+      topic,
+      module,
+      difficultyHint,
+    }).catch((error) =>
+      log.error(
+        `Task ${task.id} crashed outside its own error handling:`,
+        error,
+      ),
     );
 
     return apiSuccess({ taskId: task.id });
   } catch (error) {
-    log.error('Failed to start knowledge point generation:', error);
-    return apiError('INTERNAL_ERROR', 500, error instanceof Error ? error.message : String(error));
+    log.error("Failed to start knowledge point generation:", error);
+    return apiError(
+      "INTERNAL_ERROR",
+      500,
+      error instanceof Error ? error.message : String(error),
+    );
   }
 }
 
 export async function GET(req: NextRequest) {
-  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+  if (!(await requireRole(req, "teacher")))
+    return apiError("INVALID_REQUEST", 403, "需要教师权限");
 
-  const taskId = req.nextUrl.searchParams.get('taskId');
-  if (!taskId) return apiError('MISSING_REQUIRED_FIELD', 400, 'taskId is required');
+  const taskId = req.nextUrl.searchParams.get("taskId");
+  if (!taskId)
+    return apiError("MISSING_REQUIRED_FIELD", 400, "taskId is required");
 
   const task = getGenerationTask(taskId);
-  if (!task) return apiError('INVALID_REQUEST', 404, '任务不存在');
+  if (!task) return apiError("INVALID_REQUEST", 404, "任务不存在");
+
+  const parsedKnowledgePoint = task.result?.knowledgePoint
+    ? knowledgePointSchema.safeParse(task.result.knowledgePoint)
+    : null;
 
   return apiSuccess({
     status: task.status,
     stage: task.stage,
     partialResult: task.partialResult,
-    knowledgePoint: task.result?.knowledgePoint ?? null,
+    // Re-parse old task payloads here so schema defaults (for example an
+    // absent lecture deck from a pre-Phase-3 task) are applied before the
+    // teacher preview renders the document.
+    knowledgePoint: parsedKnowledgePoint?.success
+      ? parsedKnowledgePoint.data
+      : null,
     idRenamed: task.result?.idRenamed ?? false,
     baseId: task.result?.baseId ?? null,
     error: task.error,
@@ -98,10 +128,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!(await requireRole(req, 'teacher'))) return apiError('INVALID_REQUEST', 403, '需要教师权限');
+  if (!(await requireRole(req, "teacher")))
+    return apiError("INVALID_REQUEST", 403, "需要教师权限");
 
-  const taskId = req.nextUrl.searchParams.get('taskId');
-  if (!taskId) return apiError('MISSING_REQUIRED_FIELD', 400, 'taskId is required');
+  const taskId = req.nextUrl.searchParams.get("taskId");
+  if (!taskId)
+    return apiError("MISSING_REQUIRED_FIELD", 400, "taskId is required");
 
   const cancelled = requestCancel(taskId);
   if (cancelled) abortTask(taskId);

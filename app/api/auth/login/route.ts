@@ -1,42 +1,24 @@
 import { NextRequest } from "next/server";
-import { timingSafeEqual } from "crypto";
-import { createLogger } from "@/lib/logger";
 import { apiError, apiSuccess } from "@/lib/server/api-response";
-import {
-  SESSION_COOKIE,
-  SESSION_TTL_MS,
-  authDisabled,
-  createSession,
-  sessionSecret,
-} from "@/lib/auth/session";
+import { SESSION_COOKIE, sessionSecret } from "@/lib/auth/session";
 import { getAuthReadiness } from "@/lib/auth/readiness";
 import {
-  DEFAULT_CLASS_ID,
-  findStudentByNumber,
-  touchStudent,
-} from "@/lib/students/store";
+  clearLoginFailures,
+  createAuthSession,
+  findAccountForLogin,
+  getPasswordHash,
+  isLoginBlocked,
+  markAccountLogin,
+  recordLoginFailure,
+  verifyPassword,
+} from "@/lib/auth/accounts";
+import { touchStudent } from "@/lib/students/store";
+import { isSameOriginRequest } from "@/lib/auth/request";
 
-const log = createLogger("AuthLogin");
+const REMEMBER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-function constantTimeEquals(a: string, b: string): boolean {
-  const ab = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ab.length !== bb.length) return false;
-  return timingSafeEqual(ab, bb);
-}
-
-/**
- * Two ways in, distinguished by which code was typed:
- *  - TEACHER_CODE            → a teacher session
- *  - CLASS_CODE + 学号 + 姓名 → a student session, but only if that number is
- *    on the roster the teacher imported. Self-enrolment is deliberately not
- *    allowed: an unrecognised number is a typo or an outsider, and silently
- *    creating a student row for it would quietly corrupt the class data.
- */
+/** Sign in with a personal account; the server owns the account role. */
 export async function POST(req: NextRequest) {
-  if (authDisabled()) {
-    return apiError("INVALID_REQUEST", 400, "当前部署未启用门禁，无需登录");
-  }
   const readiness = getAuthReadiness();
   if (!readiness.ready) {
     return apiError(
@@ -45,19 +27,16 @@ export async function POST(req: NextRequest) {
       readiness.message ?? "认证服务未就绪，请联系管理员",
     );
   }
-  // Server-side key, never one of the codes below. Gated deployments now
-  // require an explicit stable secret so middleware, SSR and route handlers
-  // always agree after migration or restart.
-  const secret = sessionSecret();
-  if (!secret) {
+  if (!sessionSecret())
     return apiError("AUTH_NOT_READY", 503, "认证服务未就绪，请联系管理员");
-  }
+  if (!isSameOriginRequest(req))
+    return apiError("INVALID_REQUEST", 403, "请求来源不合法");
 
   let body: {
-    code?: string;
-    studentNo?: string;
-    name?: string;
-    remember?: boolean;
+    username?: unknown;
+    password?: unknown;
+    remember?: unknown;
+    role?: unknown;
   };
   try {
     body = await req.json();
@@ -65,55 +44,57 @@ export async function POST(req: NextRequest) {
     return apiError("INVALID_REQUEST", 400, "请求格式错误");
   }
 
-  const code = (body.code ?? "").trim();
-  if (!code) return apiError("MISSING_REQUIRED_FIELD", 400, "请输入进入码");
+  const username =
+    typeof body.username === "string" ? body.username.trim() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  const requestedRole =
+    body.role === undefined
+      ? undefined
+      : body.role === "student" || body.role === "teacher"
+        ? body.role
+        : null;
+  if (!username || !password) {
+    return apiError("MISSING_REQUIRED_FIELD", 400, "请输入账号和密码");
+  }
+  if (requestedRole === null) {
+    return apiError("INVALID_REQUEST", 400, "登录身份不正确");
+  }
+
+  const ipAddress =
+    req.headers.get("x-forwarded-for")?.split(",", 1)[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+  if (isLoginBlocked(username, ipAddress)) {
+    return apiError("RATE_LIMITED", 429, "登录失败次数过多，请稍后再试");
+  }
+
+  const account = findAccountForLogin(username);
+  const passwordHash = account ? getPasswordHash(username) : null;
+  if (
+    !account ||
+    !passwordHash ||
+    !verifyPassword(password, passwordHash) ||
+    (requestedRole !== undefined && account.role !== requestedRole)
+  ) {
+    recordLoginFailure(username, ipAddress);
+    return apiError("INVALID_REQUEST", 401, "账号或密码错误");
+  }
+
+  clearLoginFailures(username, ipAddress);
+  markAccountLogin(account.id);
+  if (account.role === "student" && account.studentId)
+    touchStudent(account.studentId);
+
   const remember = body.remember !== false;
-
-  const teacherCode = process.env.TEACHER_CODE;
-  const classCode = process.env.CLASS_CODE || process.env.ACCESS_CODE;
-
-  // Teacher first: if a deployment sets TEACHER_CODE and CLASS_CODE to the
-  // same value, the more privileged role is the safer resolution to fail
-  // toward for the person who configured it that way.
-  if (teacherCode && constantTimeEquals(code, teacherCode)) {
-    const token = await createSession(
-      { sub: "teacher", role: "teacher", name: "教师" },
-      secret,
-    );
-    return setSessionCookie(apiSuccess({ role: "teacher" }), token, remember);
-  }
-
-  if (classCode && constantTimeEquals(code, classCode)) {
-    const studentNo = (body.studentNo ?? "").trim();
-    const name = (body.name ?? "").trim();
-    if (!studentNo)
-      return apiError("MISSING_REQUIRED_FIELD", 400, "请输入学号");
-
-    const student = findStudentByNumber(studentNo, DEFAULT_CLASS_ID);
-    if (!student) {
-      log.warn(`Rejected sign-in for unknown student number: ${studentNo}`);
-      return apiError("INVALID_REQUEST", 403, "学号不在花名册里，请联系老师");
-    }
-    // The typed name is not trusted over the roster: the roster is the
-    // teacher's record, and letting a student rename themselves at sign-in
-    // would make the dashboard disagree with the teacher's own list.
-    if (name && name !== student.displayName) {
-      log.info(`Name mismatch at sign-in for ${studentNo}: typed "${name}"`);
-    }
-    touchStudent(student.id);
-
-    const token = await createSession(
-      { sub: student.id, role: "student", name: student.displayName },
-      secret,
-    );
-    return setSessionCookie(
-      apiSuccess({ role: "student", name: student.displayName }),
-      token,
-      remember,
-    );
-  }
-
-  return apiError("INVALID_REQUEST", 401, "进入码不正确");
+  const session = createAuthSession(account.id, remember, {
+    userAgent: req.headers.get("user-agent") ?? undefined,
+    ipAddress,
+  });
+  return setSessionCookie(
+    apiSuccess({ role: account.role, name: account.displayName }),
+    session.token,
+    remember,
+  );
 }
 
 function setSessionCookie(
@@ -127,7 +108,7 @@ function setSessionCookie(
     "HttpOnly",
     "SameSite=Lax",
   ];
-  if (remember) parts.push(`Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`);
+  if (remember) parts.push(`Max-Age=${Math.floor(REMEMBER_TTL_MS / 1000)}`);
   if (process.env.NODE_ENV === "production") parts.push("Secure");
   res.headers.append("Set-Cookie", parts.join("; "));
   return res;

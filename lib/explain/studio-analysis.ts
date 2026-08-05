@@ -4,6 +4,8 @@ import type { ThinkingConfig } from "@/lib/types/provider";
 import { extractJson } from "@/lib/ai/extract-json";
 import { listPublishedKnowledgePoints } from "@/lib/kp/store";
 import { buildPrompt } from "@/lib/prompts";
+import { evidenceBundleToPromptJson } from "@/lib/knowledge-base/evidence";
+import { createRetrievedEvidenceBundle } from "@/lib/knowledge-base/store";
 import { resolveModel } from "@/lib/server/resolve-model";
 import {
   studioPlanSchema,
@@ -146,12 +148,25 @@ export async function runStudioAnalysis(input: {
           (item): item is string => typeof item === "string",
         )
       : [];
+    const evidenceBundle = createRetrievedEvidenceBundle(undefined, {
+      purpose: "exercise_explain",
+      query: [
+        session.question,
+        session.myAttempt ?? "",
+        session.initialCode ?? "",
+        supplements.join("\n\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      topK: 5,
+    });
     const prompt = buildPrompt("exercise-studio", {
       question: session.question,
       myAttempt: session.myAttempt ?? "",
       initialCode: session.initialCode ?? "",
       supplements: supplements.join("\n\n"),
       publishedList,
+      evidenceBundle: evidenceBundleToPromptJson(evidenceBundle),
     });
     if (!prompt) throw new Error("讲题工作流提示词加载失败");
 

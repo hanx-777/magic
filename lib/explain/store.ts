@@ -38,6 +38,7 @@ export interface ExplainTurn {
   kind: TurnKind;
   ask: string | null;
   payload: unknown;
+  evidenceBundleId: string | null;
   createdAt: number;
 }
 
@@ -63,6 +64,7 @@ interface TurnRow {
   kind: TurnKind;
   ask: string | null;
   payload: string;
+  evidence_bundle_id: string | null;
   created_at: number;
 }
 
@@ -115,6 +117,7 @@ const toTurn = (r: TurnRow): ExplainTurn => ({
       return null;
     }
   })(),
+  evidenceBundleId: r.evidence_bundle_id,
   createdAt: r.created_at,
 });
 
@@ -192,6 +195,7 @@ export function addTurn(input: {
   payload: unknown;
   ask?: string;
   model?: string;
+  evidenceBundleId?: string;
 }): ExplainTurn {
   const db = getDb();
   const id = randomUUID();
@@ -205,8 +209,9 @@ export function addTurn(input: {
       .get(input.requestId) as { n: number };
 
     db.prepare(
-      `INSERT INTO explain_turns (id, request_id, turn_no, kind, ask, payload, model, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO explain_turns
+         (id, request_id, turn_no, kind, ask, payload, model, created_at, evidence_bundle_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.requestId,
@@ -216,6 +221,7 @@ export function addTurn(input: {
       JSON.stringify(input.payload),
       input.model ?? null,
       now,
+      input.evidenceBundleId ?? null,
     );
   })();
 
@@ -292,6 +298,7 @@ export function completeExplainTurn(input: {
   payload: unknown;
   ask?: string;
   model?: string;
+  evidenceBundleId?: string;
 }): ExplainTurn {
   const db = getDb();
   return db.transaction(() => {
@@ -312,8 +319,8 @@ export function completeExplainTurn(input: {
     const now = Date.now();
     db.prepare(
       `INSERT INTO explain_turns
-         (id, request_id, turn_no, kind, ask, payload, model, created_at, client_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, request_id, turn_no, kind, ask, payload, model, created_at, client_id, evidence_bundle_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.requestId,
@@ -324,6 +331,7 @@ export function completeExplainTurn(input: {
       input.model ?? null,
       now,
       input.clientId,
+      input.evidenceBundleId ?? null,
     );
     db.prepare("DELETE FROM explain_turn_claims WHERE id = ?").run(
       input.claimId,

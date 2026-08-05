@@ -31,9 +31,9 @@ flowchart LR
 
 ![身份入口与记住登录](./docs/assets/screenshots/00-enter.png)
 
-系统有两种角色，用两个不同的进入码区分：教师用 `TEACHER_CODE`，学生用 `CLASS_CODE` + 自己的**学号**（学号必须已在教师导入的花名册上，不允许自助注册）。会话是一个签名 Cookie，携带身份和角色；配置任一进入码时必须显式设置稳定的 `SESSION_SECRET`。
+系统使用用户名和密码注册登录，角色由数据库账号记录决定。会话使用 SQLite 数据库存储，每台设备有独立令牌，可撤销并在账号停用后立即失效；`SESSION_SECRET` 必须稳定配置。旧的教师码、班级码、ACCESS_CODE、环境变量教师账号和签名 Cookie 均不再授予权限。账号重置时保留学生历史数据，教师可通过一次性邀请码让学生按原学号重新绑定。教师角色可直接注册，因此仅适合可信内网或演示环境。
 
-一个都不配进入码时，整个部署不设防——这是本地开发模式，页面顶部会常驻警示横幅。
+这是简单的身份隔离，不是正式身份认证或防作弊机制；缺少认证配置时服务端拒绝登录并返回 `AUTH_NOT_READY`。
 
 **学号不是防作弊机制**：它不是秘密，同学之间可以互相冒用。它的作用是把一个班里配合使用的学生的作业区分开、归属到人，仅此而已。
 
@@ -41,11 +41,11 @@ flowchart LR
 
 ![学生端知识点首页](./docs/assets/screenshots/01-learn-home.png)
 
-`/learn` 列出所有已发布的知识点（卡片网格，带自己的完成度角标），`/learn/[kpId]` 是每个知识点的详情页。这个详情页不是一篇长文章往下滚动看完，而是一个**全屏模块切换器**：讲解、概念检查、编程练习是三个各自占满屏幕的"模块"，通过顶部的上一模块/下一模块按钮切换，也可以点开"展开"直接跳到任意一个模块。
+`/learn` 列出所有已发布的知识点（卡片网格，带自己的完成度角标），`/learn/[kpId]` 是每个知识点的详情页。这个详情页不是一篇长文章往下滚动看完，而是一个**全屏模块切换器**：有流程图的知识点按“流程拆解、讲解、概念检查、编程练习”拆成独立模块，没有流程图的知识点则从讲解开始。每个模块各自占满屏幕，通过顶部的上一模块/下一模块按钮切换，也可以点开“展开”直接跳到任意一个模块。
 
 ![知识点讲解与互动演示](./docs/assets/screenshots/02-knowledge-lecture.png)
 
-- **讲解模块**：真正的 PPT 演示——可以翻页/播放的幻灯片，配合高亮、激光笔、白板书写等"课堂动作"，由单一讲解者的字幕文字讲解（没有语音）。部分知识点这一页里还会插入一个 **Ultra Interaction 互动组件**：一个可以真实操作的小程序（比如一个二分查找模拟器，拖动滑块、点按钮观察过程），跑在浏览器沙箱里。没有讲解演示数据的旧知识点会自动降级成纯文字讲解，不会白屏。
+- **讲解模块**：真正的 PPT 演示——可以翻页/播放的幻灯片，配合高亮、激光笔、白板书写等"课堂动作"，由单一讲解者的字幕和可选 TTS 讲解同步播放。TTS 配置独立于语言模型，保存在教师当前浏览器；没有讲解演示数据或语音资产的旧知识点会自动降级成纯文字讲解，不会白屏。
 - **概念检查模块**：几道单选/多选题，提交后立即判分（没有概念检查题的知识点这一模块不存在，不会展示空白页）。
 - **编程练习模块**：一段带语法高亮的 Python 代码编辑器 + Run 按钮。学生提交的代码在浏览器里通过 WebAssembly 版 Python（Pyodide）**真实执行**，不是模拟判断——同一份代码、同一组测试用例，反复提交结果逐字节一致。判题失败时还有一次 LLM 调用给出"大概错在哪"的诊断提示（只解释，不改判）。
 
@@ -101,7 +101,7 @@ flowchart LR
 
 ### 第二轮：把讲解演示/课堂动作/互动组件恢复回来
 
-第一轮做减法做过头了——把"多智能体/语音"这些真正要去掉的东西，和"幻灯片演示引擎、课堂动作、Ultra Interaction 互动组件"这些其实很有价值的交互层一起当作陪葬品删掉了，导致学生端讲解变成了纯文字滚动块。第二轮把这三块**按 OpenMAIC 原样恢复**，同时继续保持"没有语音""单一讲解者角色"两条减法不变，并给学生端、教师端各自设计了独立的讲解演示。这一轮还接上了真实的多阶段 LLM 生成管线。
+第一轮做减法时曾移除语音和演示交互；当前版本恢复了幻灯片演示、课堂动作、Ultra Interaction 互动组件，并按 OpenMAIC 参考实现接入 TTS。语音只服务讲解模块，配置保存在浏览器，发布时临时提交给服务端生成音频；发布失败时保留字幕降级，不影响学生学习。多角色仍收敛为单一讲解者，并给学生端、教师端各自设计了独立的讲解演示。这一轮还接上了真实的多阶段 LLM 生成管线。
 
 ### 第三轮：页面交互与视觉打磨
 
@@ -131,15 +131,18 @@ flowchart LR
 
 ```ts
 interface KnowledgePoint {
-  id: string; title: string; module: string; difficulty: 1|2|3|4|5;
-  status: 'draft' | 'published';
-  studentLecture: LectureDeck;   // 学生端讲解演示（独立）
-  teacherLecture: LectureDeck;   // 教师端讲解演示（独立）
+  id: string;
+  title: string;
+  module: string;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  status: "draft" | "published";
+  studentLecture: LectureDeck; // 学生端讲解演示（独立）
+  teacherLecture: LectureDeck; // 教师端讲解演示（独立）
   explanation: ExplanationBlock[]; // 讲解文字稿；讲解演示为空时的兜底渲染
-  visual?: DiagramConfig;        // 可选的流程图，并入讲解模块显示
+  visual?: DiagramConfig; // 可选的执行流程图，独立作为“流程拆解”模块显示
   conceptCheck: ConceptCheckQuestion[];
-  exercise: CodeConfig;          // 编程练习：起始代码/测试用例/参考解法
-  teacherNotes: TeacherNotes;    // 常见误区+教学建议，只在教师端展示
+  exercise: CodeConfig; // 编程练习：起始代码/测试用例/参考解法
+  teacherNotes: TeacherNotes; // 常见误区+教学建议，只在教师端展示
 }
 ```
 
@@ -164,15 +167,16 @@ interface KnowledgePoint {
 - **前端**：Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS v4，shadcn 风格组件库，暖色调（米白+赤陶）视觉主题。
 - **存储**：SQLite（`better-sqlite3`，同步驱动），单文件 `data/magic.db`，手写顺序迁移（`lib/db/migrations.ts`，用 `PRAGMA user_version` 记录版本，每个迁移单独事务）。知识点带乐观锁与版本快照，可回滚；删除是软删除（归档）。`content/knowledge-points/*.json` 的角色变成了**启动种子 + 导出目标**：首次启动导入库里没有的 id，之后数据库是唯一真源，仓库里的 JSON 不会再覆盖它。
 - **部署**：单进程 Node 容器 + 一块持久卷，不是 serverless。这是架构选择而非打包细节——SQLite 需要可写磁盘，而一次内容生成要跑 2.5–5 分钟，超过 serverless 函数的执行上限。
-- **身份**：签名 Cookie（HMAC-SHA256，Web Crypto，Edge 与 Node 同一套代码），载荷带 `{sub, role}`。签名密钥**绝不由任何人输入的码派生**，配置任一进入码时必须外部提供 `SESSION_SECRET`；旧数据库中的历史签名密钥只通过 `pnpm auth:secret` 导出用于迁移。`middleware.ts` 按角色前缀放行，未登录页面重定向到 `/enter`，API 失败返回 JSON 401/403；认证配置缺失时返回稳定的 `AUTH_NOT_READY`。
+- **身份**：用户名密码注册登录；密码使用 Node `scrypt` 加盐哈希，SQLite 保存每台设备的会话令牌哈希，服务端可撤销会话并在账号停用后立即失效。学生会话主体仍使用原 `students.id`。页面布局和 API 路由在服务端校验角色，认证配置缺失时返回稳定的 `AUTH_NOT_READY`。
 - **判题引擎**（`lib/code-judge/*` + `public/pyodide-worker.js`）：LLM 只负责出"题目数据"（起始代码/测试用例/参考解法），执行和判定完全是写死的确定性代码。执行环境是一个 Web Worker（不是 iframe）——超时/死循环时 `worker.terminate()` 是浏览器里唯一能可靠掐断执行又不用重新下载整个 WASM 运行时的办法。
 - **讲解演示生成管线**（`lib/lecture/generation/*`）：LLM 不直接生成完整的 `Scene`/`PPTElement`（字段太多、大部分是常量），而是生成一个简化过的中间结构，由确定性代码展开成真正的类型——和判题引擎"模型出数据、代码管执行"是同一个思路。学生演示、教师演示两次生成并行发起；遇到互动组件场景会再触发一次对应类型的生成调用。任何一步失败都会降级为空讲解演示（页面自动回退到纯文字），不会拖累整个知识点生成失败。
 - **LLM Provider 抽象**（`lib/ai/*`、`lib/server/*`）：支持多个 OpenAI 兼容服务商（DeepSeek/OpenAI/Anthropic/Google/Qwen/GLM/Kimi/Ollama 等），按调用场景路由模型，统一处理思维链预算、重试、用量记录。
+- **TTS Provider 与音频资产**（`lib/audio/*`、`app/api/settings/tts/*`、`app/api/lecture/audio/*`）：参考 OpenMAIC 支持 OpenAI、Qwen、GLM、MiniMax、Doubao、小米 MiMo TTS、VoxCPM、Lemonade。教师在设置页独立选择 TTS 厂商、模型、音色和语速，凭证保存在当前浏览器；发布时或设置页手动补生成时临时发送配置给服务端生成 SQLite 音频资产，`SpeechAction.audioId` 只保存稳定引用，API Key 不写入数据库。
 
 ## 目录结构导览
 
 ```
-app/enter/                进入页（双角色登录）
+app/enter/                进入页（用户名 / 密码登录）
 app/learn/                学生端路由（卡片列表 + 全屏模块切换详情页）
 app/teach/                教师端路由（生成 → 预览/编辑 → 发布）
 app/teach/roster/         花名册导入与停用/恢复
@@ -219,9 +223,8 @@ cp .env.example .env.local
 # 编辑 .env.local，填入至少一个 LLM Provider 的 key，例如：
 #   DEEPSEEK_API_KEY=sk-...
 #   DEFAULT_MODEL=deepseek:deepseek-v4-pro
-# 想启用身份区分再加：
-#   TEACHER_CODE=...
-#   CLASS_CODE=...
+# 身份配置：
+#   SESSION_SECRET=...
 pnpm dev
 ```
 

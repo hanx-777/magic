@@ -101,6 +101,7 @@ export function ModelQuickSwitcher({ compact = false }: { compact?: boolean }) {
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
+          id="global-model-quick-switcher-trigger"
           variant="outline"
           size={compact ? "icon-sm" : "sm"}
           title={compact ? `当前模型：${currentModelName}` : undefined}
@@ -145,6 +146,7 @@ export function ModelQuickSwitcher({ compact = false }: { compact?: boolean }) {
             return (
               <DropdownMenuSub key={pid}>
                 <DropdownMenuSubTrigger
+                  id={`global-model-provider-${pid}-trigger`}
                   className={cn(
                     "cursor-pointer gap-2",
                     currentProvider && "bg-primary/10 text-primary",

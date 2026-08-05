@@ -2,7 +2,6 @@ import fs from "fs";
 import { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/lib/server/api-response";
 import { getSessionFromRequest } from "@/lib/auth/server";
-import { authDisabled } from "@/lib/auth/session";
 import { isStudentActive } from "@/lib/students/store";
 import {
   ACCEPTED_ATTACHMENT_TYPES,
@@ -15,7 +14,7 @@ import {
 
 async function requireStudent(req: NextRequest) {
   const session = await getSessionFromRequest(req);
-  if (!session || authDisabled() || session.role !== "student") return null;
+  if (!session || session.role !== "student") return null;
   if (!isStudentActive(session.sub)) return null;
   return session;
 }
@@ -100,7 +99,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const session = await getSessionFromRequest(req);
-  if (!session || authDisabled())
+  if (!session)
     return apiError("INVALID_REQUEST", 401, "请先登录");
   if (session.role === "student" && !isStudentActive(session.sub)) {
     return apiError("INVALID_REQUEST", 403, "该学号已停用，请联系老师");

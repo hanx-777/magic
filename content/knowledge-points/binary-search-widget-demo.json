@@ -10,6 +10,7 @@
     "时间复杂度概念"
   ],
   "status": "published",
+  "conceptIds": ["sorted-sequence", "binary-search-invariant", "binary-search-boundaries", "binary-search-complexity"],
   "studentLecture": {
     "scenes": [
       {
@@ -1022,7 +1023,8 @@
       "answer": [
         "A"
       ],
-      "analysis": "每次比较区间缩小一半，最多比较次数为 ⌈log₂ 1000⌉ + 1 ≈ 10 + 1 = 11 次量级，故选 A。这体现了 O(log n) 的指数级优势。"
+      "analysis": "每次比较区间缩小一半，最多比较次数为 ⌈log₂ 1000⌉ + 1 ≈ 10 + 1 = 11 次量级，故选 A。这体现了 O(log n) 的指数级优势。",
+      "assessmentTags": [{ "conceptId": "binary-search-complexity", "weight": 0.7, "evidenceType": "comprehension", "expectedDifficulty": 2 }, { "conceptId": "asymptotic-complexity", "weight": 0.3, "evidenceType": "comprehension", "expectedDifficulty": 2 }]
     },
     {
       "id": "q2",
@@ -1051,7 +1053,8 @@
         "B",
         "C"
       ],
-      "analysis": "A 正确：有序是二分查找的前提。B 正确：二分需要 O(1) 取下标，链表定位中点要 O(n)。C 正确：left < right 会在区间只剩一个元素时直接退出。D 错误：二分查找是 O(log n)。"
+      "analysis": "A 正确：有序是二分查找的前提。B 正确：二分需要 O(1) 取下标，链表定位中点要 O(n)。C 正确：left < right 会在区间只剩一个元素时直接退出。D 错误：二分查找是 O(log n)。",
+      "assessmentTags": [{ "conceptId": "sorted-sequence", "weight": 0.5, "evidenceType": "comprehension", "expectedDifficulty": 2 }, { "conceptId": "binary-search-invariant", "weight": 0.5, "evidenceType": "analysis", "expectedDifficulty": 3 }]
     },
     {
       "id": "q3",
@@ -1078,7 +1081,8 @@
       "answer": [
         "B"
       ],
-      "analysis": "arr[mid] 已确认小于 target，不可能是答案，应将 mid 排除出新区间，即 left = mid + 1。若写成 left = mid，当区间只剩两个元素时 mid 可能不再变化，导致死循环。"
+      "analysis": "arr[mid] 已确认小于 target，不可能是答案，应将 mid 排除出新区间，即 left = mid + 1。若写成 left = mid，当区间只剩两个元素时 mid 可能不再变化，导致死循环。",
+      "assessmentTags": [{ "conceptId": "binary-search-boundaries", "weight": 1, "evidenceType": "application", "expectedDifficulty": 3 }]
     }
   ],
   "exercise": {
@@ -1121,7 +1125,8 @@
       "循环条件是 left <= right：每次计算 mid，比较 arr[mid] 与 target 后把区间缩小一半。",
       "注意边界更新必须排除 mid 本身：left = mid + 1 或 right = mid - 1，否则可能死循环。"
     ],
-    "solution": "def binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n    while left <= right:\n        mid = left + (right - left) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1\n"
+    "solution": "def binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n    while left <= right:\n        mid = left + (right - left) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1\n",
+    "assessmentTags": [{ "conceptId": "binary-search-boundaries", "weight": 0.6, "evidenceType": "debugging", "expectedDifficulty": 3 }, { "conceptId": "binary-search-invariant", "weight": 0.4, "evidenceType": "application", "expectedDifficulty": 3 }]
   },
   "teacherNotes": {
     "misconceptions": [

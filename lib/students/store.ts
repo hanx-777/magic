@@ -1,5 +1,9 @@
-import { randomUUID } from 'crypto';
-import { getDb } from '@/lib/db';
+import { randomUUID } from "crypto";
+import { getDb } from "@/lib/db";
+import {
+  ensureStudentAccount,
+  revokeStudentAuthSessions,
+} from "@/lib/auth/accounts";
 
 export interface Student {
   id: string;
@@ -10,6 +14,7 @@ export interface Student {
   lastSeenAt: number | null;
   /** Non-null once disabled: can no longer sign in, records are kept. */
   disabledAt: number | null;
+  hasPassword: boolean;
 }
 
 interface Row {
@@ -20,6 +25,7 @@ interface Row {
   created_at: number;
   last_seen_at: number | null;
   disabled_at: number | null;
+  has_password?: number;
 }
 
 const toStudent = (r: Row): Student => ({
@@ -30,10 +36,11 @@ const toStudent = (r: Row): Student => ({
   createdAt: r.created_at,
   lastSeenAt: r.last_seen_at,
   disabledAt: r.disabled_at,
+  hasPassword: r.has_password === 1,
 });
 
 /** The single class id used while the product has no multi-class concept. */
-export const DEFAULT_CLASS_ID = 'default';
+export const DEFAULT_CLASS_ID = "default";
 
 export interface RosterEntry {
   studentNo: string;
@@ -47,7 +54,10 @@ export interface RosterEntry {
  * the delimiter — but it never guesses at a line it cannot split, it
  * reports it instead.
  */
-export function parseRoster(input: string): { entries: RosterEntry[]; errors: string[] } {
+export function parseRoster(input: string): {
+  entries: RosterEntry[];
+  errors: string[];
+} {
   const entries: RosterEntry[] = [];
   const errors: string[] = [];
   const seen = new Set<string>();
@@ -75,7 +85,9 @@ export function parseRoster(input: string): { entries: RosterEntry[]; errors: st
       return;
     }
     if (parts.length > 2) {
-      errors.push(`第 ${i + 1} 行只取了前两列（学号、姓名），其余已忽略：${line}`);
+      errors.push(
+        `第 ${i + 1} 行只取了前两列（学号、姓名），其余已忽略：${line}`,
+      );
     }
     seen.add(studentNo);
     entries.push({ studentNo, displayName });
@@ -98,24 +110,31 @@ export function upsertRoster(
   let updated = 0;
 
   db.transaction(() => {
-    const find = db.prepare('SELECT id FROM students WHERE class_id = ? AND student_no = ?');
+    const find = db.prepare(
+      "SELECT id FROM students WHERE class_id = ? AND student_no = ?",
+    );
     const insert = db.prepare(
-      'INSERT INTO students (id, class_id, student_no, display_name, created_at) VALUES (?, ?, ?, ?, ?)',
+      "INSERT INTO students (id, class_id, student_no, display_name, created_at) VALUES (?, ?, ?, ?, ?)",
     );
     // Re-importing a disabled student reactivates them: putting a number back
     // on the roster is exactly the gesture that means "this person is in the
     // class again", and their existing work is still attached to the row.
     const rename = db.prepare(
-      'UPDATE students SET display_name = ?, disabled_at = NULL WHERE id = ?',
+      "UPDATE students SET display_name = ?, disabled_at = NULL WHERE id = ?",
     );
 
     for (const e of entries) {
-      const existing = find.get(classId, e.studentNo) as { id: string } | undefined;
+      const existing = find.get(classId, e.studentNo) as
+        | { id: string }
+        | undefined;
       if (existing) {
         rename.run(e.displayName, existing.id);
+        ensureStudentAccount(db, existing.id, e.studentNo);
         updated++;
       } else {
-        insert.run(randomUUID(), classId, e.studentNo, e.displayName, Date.now());
+        const studentId = randomUUID();
+        insert.run(studentId, classId, e.studentNo, e.displayName, Date.now());
+        ensureStudentAccount(db, studentId, e.studentNo);
         added++;
       }
     }
@@ -135,7 +154,11 @@ export function findStudentByNumber(
 ): Student | null {
   const row = getDb()
     .prepare(
-      'SELECT * FROM students WHERE class_id = ? AND student_no = ? AND disabled_at IS NULL',
+      `SELECT s.*,
+              CASE WHEN ua.password_hash IS NULL THEN 0 ELSE 1 END AS has_password
+         FROM students s
+         LEFT JOIN user_accounts ua ON ua.student_id = s.id
+        WHERE s.class_id = ? AND s.student_no = ? AND s.disabled_at IS NULL`,
     )
     .get(classId, studentNo) as Row | undefined;
   return row ? toStudent(row) : null;
@@ -144,25 +167,42 @@ export function findStudentByNumber(
 /** True when the id refers to a student who may still record work. */
 export function isStudentActive(id: string): boolean {
   const row = getDb()
-    .prepare('SELECT 1 FROM students WHERE id = ? AND disabled_at IS NULL')
+    .prepare("SELECT 1 FROM students WHERE id = ? AND disabled_at IS NULL")
     .get(id);
   return row !== undefined;
 }
 
 export function getStudent(id: string): Student | null {
-  const row = getDb().prepare('SELECT * FROM students WHERE id = ?').get(id) as Row | undefined;
+  const row = getDb()
+    .prepare(
+      `SELECT s.*,
+              CASE WHEN ua.password_hash IS NULL THEN 0 ELSE 1 END AS has_password
+         FROM students s
+         LEFT JOIN user_accounts ua ON ua.student_id = s.id
+        WHERE s.id = ?`,
+    )
+    .get(id) as Row | undefined;
   return row ? toStudent(row) : null;
 }
 
 export function listStudents(classId = DEFAULT_CLASS_ID): Student[] {
   const rows = getDb()
-    .prepare('SELECT * FROM students WHERE class_id = ? ORDER BY student_no')
+    .prepare(
+      `SELECT s.*,
+              CASE WHEN ua.password_hash IS NULL THEN 0 ELSE 1 END AS has_password
+         FROM students s
+         LEFT JOIN user_accounts ua ON ua.student_id = s.id
+        WHERE s.class_id = ?
+        ORDER BY s.student_no`,
+    )
     .all(classId) as Row[];
   return rows.map(toStudent);
 }
 
 export function touchStudent(id: string): void {
-  getDb().prepare('UPDATE students SET last_seen_at = ? WHERE id = ?').run(Date.now(), id);
+  getDb()
+    .prepare("UPDATE students SET last_seen_at = ? WHERE id = ?")
+    .run(Date.now(), id);
 }
 
 /**
@@ -176,10 +216,19 @@ export function touchStudent(id: string): void {
  * be rebuilt. Disabling keeps the records queryable and is reversible.
  */
 export function removeStudent(id: string): void {
-  getDb().prepare('UPDATE students SET disabled_at = ? WHERE id = ?').run(Date.now(), id);
+  const db = getDb();
+  db.transaction(() => {
+    db.prepare("UPDATE students SET disabled_at = ? WHERE id = ?").run(
+      Date.now(),
+      id,
+    );
+    revokeStudentAuthSessions(id, db);
+  })();
 }
 
 /** Undo removeStudent — the student can sign in again. */
 export function restoreStudent(id: string): void {
-  getDb().prepare('UPDATE students SET disabled_at = NULL WHERE id = ?').run(id);
+  getDb()
+    .prepare("UPDATE students SET disabled_at = NULL WHERE id = ?")
+    .run(id);
 }

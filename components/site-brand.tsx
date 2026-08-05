@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -17,7 +16,12 @@ export function SiteBrand({ className }: { className?: string }) {
         className,
       )}
     >
-      <Sparkles className="h-4 w-4 text-primary" />
+      <img
+        src="/magic-mark.svg"
+        alt=""
+        aria-hidden="true"
+        className="h-5 w-5 rounded-[5px]"
+      />
       MAGIC
     </Link>
   );

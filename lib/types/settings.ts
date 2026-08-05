@@ -1,16 +1,17 @@
-import type { ProviderId, ModelInfo, ProviderType } from '@/lib/types/provider';
+import type { ProviderId, ModelInfo, ProviderType } from "@/lib/types/provider";
+import type { TTSProviderId } from "@/lib/audio/types";
 
 export type SettingsSection =
-  | 'general'
-  | 'token-plan'
-  | 'providers'
-  | 'agents'
-  | 'tts'
-  | 'asr'
-  | 'pdf'
-  | 'image'
-  | 'video'
-  | 'web-search';
+  | "general"
+  | "token-plan"
+  | "providers"
+  | "agents"
+  | "tts"
+  | "asr"
+  | "pdf"
+  | "image"
+  | "video"
+  | "web-search";
 
 /**
  * Unified provider configuration stored in JSON format
@@ -48,6 +49,19 @@ export interface ProviderSettings {
  * Key: providerId, Value: ProviderSettings
  */
 export type ProvidersConfig = Record<ProviderId, ProviderSettings>;
+
+/** Browser-local TTS credentials and playback selection. */
+export interface TTSProviderSettings {
+  apiKey: string;
+  baseUrl: string;
+  modelId: string;
+  voice: string;
+  speed: number;
+  enabled: boolean;
+}
+
+export type TTSProvidersConfig = Record<string, TTSProviderSettings> &
+  Partial<Record<TTSProviderId, TTSProviderSettings>>;
 
 export interface EditingModel {
   providerId: ProviderId;

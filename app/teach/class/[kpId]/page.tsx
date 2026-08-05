@@ -11,6 +11,7 @@ import {
 } from '@/lib/progress/analytics';
 import { SubmissionList } from './client';
 import { cn } from '@/lib/utils';
+import { listPublishedKnowledgeConcepts } from '@/lib/knowledge/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,10 @@ export default async function ClassKpPage({ params }: { params: Promise<{ kpId: 
   const rows = await listStudentRowsForKp(kpId);
   const breakdown = questionBreakdownForKp(kpId);
   const submissions = listSubmissionsForKp(kpId);
+  const concepts = listPublishedKnowledgeConcepts().map((concept) => ({
+    id: concept.id,
+    title: concept.title,
+  }));
 
   const questionById = new Map(kp.conceptCheck.map((q) => [q.id, q]));
   const started = rows.filter((r) => r.lastActiveAt).length;
@@ -187,7 +192,7 @@ export default async function ClassKpPage({ params }: { params: Promise<{ kpId: 
           </div>
         </section>
 
-        <SubmissionList submissions={submissions} />
+        <SubmissionList submissions={submissions} concepts={concepts} />
       </div>
     </>
   );
