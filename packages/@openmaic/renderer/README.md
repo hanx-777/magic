@@ -1,16 +1,15 @@
 # @openmaic/renderer
 
-React component for rendering PPTist-style `Slide` JSON. Extracted from [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC).
+React component for rendering PPTist-style `Slide` JSON.
 
 > **v1 = read-only canvas.** Editing (selection, drag/resize, ProseMirror inline editor) is planned for v2.
 
-> **Fork note (MAGIC).** This copy is trimmed to what MAGIC consumes: the
-> read-only canvas. The upstream `editing/` and `snapshot/` subtrees — and
+> **Scope note.** This package is trimmed to what MAGIC consumes: the
+> read-only canvas. An `editing/` and `snapshot/` subtree — and
 > their `./editing` / `./snapshot` package exports, plus the KaTeX
 > font-embedding build step that existed only for `slideToPng` — were
 > removed, along with the `html-to-image` and `html2canvas-pro` dependencies
-> they pulled in. Sections below that describe those APIs, and the
-> `@openmaic/importer` cross-reference, do not apply to this fork.
+> they pulled in. Sections below that describe those APIs do not apply here.
 
 ## Install
 
@@ -218,10 +217,6 @@ import '@openmaic/renderer/fonts.css';
 > The import is **optional** — slides render fine without it, using whatever
 > fonts the system provides. See [FONTS.md](./FONTS.md) for the face list and
 > their licenses.
-
-## Companion package
-
-[`@openmaic/importer`](../importer) converts `.pptx` files to the same `Slide[]` shape, so you can do `.pptx → @openmaic/renderer` end-to-end.
 
 ## See also
 

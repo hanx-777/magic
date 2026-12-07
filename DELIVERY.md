@@ -1,12 +1,12 @@
 # MAGIC — 交付说明
 
-本仓库由 [THU-MAIC/OpenMAIC](https://github.com/THU-MAIC/OpenMAIC)（MIT，版权归 THU-MAIC）复制、做减法、改造而来，目标是把它收敛成 MAGIC 的两大部分：**学生端知识点学习** 与 **教师端备课助手**。LICENSE 与版权声明原样保留。
+本仓库目标是收敛成 MAGIC 的两大部分：**学生端知识点学习** 与 **教师端备课助手**。
 
-这份文档覆盖至今的全部改造：Phase 0-7（收敛为轻量滚动页面）、Phase R1-R6（按用户反馈恢复 OpenMAIC 的幻灯片演示/课堂动作/Ultra Interaction 交互层）、全屏模块化与视觉改版、教师端可编辑，以及审计驱动的 P0（存储与部署地基）、P1（身份与学习记录）、审计修复三轮。哪些是直接复用、哪些是提炼重建、哪些是新写，以及已知缺口——不夸大完成度，凡是没有真实验证过的地方都在下面明确标出。
+这份文档覆盖至今的全部改造：Phase 0-7（收敛为轻量滚动页面）、Phase R1-R6（按用户反馈恢复幻灯片演示/课堂动作/Ultra Interaction 交互层）、全屏模块化与视觉改版、教师端可编辑，以及审计驱动的 P0（存储与部署地基）、P1（身份与学习记录）、审计修复三轮。哪些是直接复用、哪些是提炼重建、哪些是新写，以及已知缺口——不夸大完成度，凡是没有真实验证过的地方都在下面明确标出。
 
 ## 各轮改造的关系（为什么会有 R1-R6，以及后来的 P0/P1）
 
-Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看完实际运行效果后指出：这样减掉了 OpenMAIC 真正有价值的交互层——幻灯片式演示引擎、课堂动作（高亮/揭示/画板）、Ultra Interaction 互动组件——不应该被当作"语音/多角色"的连带牺牲品一起删掉。Phase R1-R6 把这三块**按原样恢复**，但继续保持两条已确认的减法不变：语音（TTS/ASR）不恢复、多角色课堂收敛为单一"教学助理"。用户在恢复方案的两轮确认中都选择了更忠实原版的方案（真 PPT 画布而非步进式 markdown、恢复全部四种 Ultra Interaction 类型而非只做原生渲染的子集），并明确知情接受 Ultra Interaction 组件「LLM 现场生成一整份自包含 HTML、无固定渲染骨架」这个非确定性代价。
+Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看完实际运行效果后指出：这样减掉了原本真正有价值的交互层——幻灯片式演示引擎、课堂动作（高亮/揭示/画板）、Ultra Interaction 互动组件——不应该被当作"语音/多角色"的连带牺牲品一起删掉。Phase R1-R6 把这三块**按原样恢复**，但继续保持两条已确认的减法不变：语音（TTS/ASR）不恢复、多角色课堂收敛为单一"教学助理"。用户在恢复方案的两轮确认中都选择了更忠实原版的方案（真 PPT 画布而非步进式 markdown、恢复全部四种 Ultra Interaction 类型而非只做原生渲染的子集），并明确知情接受 Ultra Interaction 组件「LLM 现场生成一整份自包含 HTML、无固定渲染骨架」这个非确定性代价。
 
 此后又有四轮，性质与前两轮不同：前两轮是「加/减功能」，后四轮是**让这些功能合起来成为一个能用的产品**。第三轮把学生详情页从竖直滚动改成全屏模块切换并重做首页；第四轮补上生成后的文本编辑层（此前 AI 生成的内容一个字都改不了）。第五轮做了第一次全项目审计，结论是「技术底座是真的，产品闭环是断的」——学生做的一切刷新即丢、教师发布后无法再修改、发布会按 id 静默覆盖学生正在读的内容——于是 P0 打地基（SQLite + 容器部署 + 删死代码）、P1 补身份与学习记录。第七轮对 P0/P1 自身做对抗性审计，找出 2 个 critical、7 个 high 并修复（见下文）。
 
@@ -24,18 +24,18 @@ Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看
 - `components/ui/*`（shadcn 组件；P0 删掉了其中 16 个零引用的）、`lib/i18n/*`、`lib/store/kv-persist.ts`（`@openmaic/storage` 的 KVStore 持久化）。`middleware.ts` 原本是复用的单一访问码门禁，P1 已重写为双角色签名会话，见「新写」。
 - `packages/@openmaic/dsl` —— 保留原样，是 `QuizQuestion`/`Scene`/`Action`/`Slide`/`PPTElement` 等类型的来源，被大量引用，拆分成本远高于收益。
 - `packages/@openmaic/renderer`（R3 起真正被消费）—— `SlideCanvas`/`SlideElement`/高亮-聚光灯-激光笔特效组件，props-only、零 Zustand 依赖，v1 范围本就是"只读画布"。Phase 0-7 曾经把它当作死代码保留在 `postinstall` 里但应用层无消费者；R1 起 `LecturePlayer` 开始真正 import 它，同一个包既渲染幻灯片也渲染白板（白板本质是另一张 `Slide`）。P0 把它的 `editing/`（v2 可编辑画布）与 `snapshot/`（`slideToPng`，含专为其存在的 KaTeX 字体内嵌构建步骤）两个子目录连同各自的包导出一并删除——共 4364 行，本 fork 只消费只读画布，两者零引用。删除后重新构建，并在浏览器里确认幻灯片、形状元素、播放控制、白板叠层全部照常渲染。
-- `lib/prompts/templates/{simulation,game,visualization3d,procedural-skill}-content/{system,user}.md` —— OpenMAIC 原版 Ultra Interaction 四种组件的生成提示词，原样搬回，未改生成逻辑。
+- `lib/prompts/templates/{simulation,game,visualization3d,procedural-skill}-content/{system,user}.md` —— 原版 Ultra Interaction 四种组件的生成提示词，原样搬回，未改生成逻辑。
 - `lib/utils/iframe.ts` 的 `patchHtmlForIframe`（→ `lib/lecture/patch-html.ts`）—— 沙箱 iframe 的存储 shim + 报错捕获 shim，纯字符串处理，原样搬回。
 - `lib/choreography/timing.ts` 的动作时长常量 + 无语音场景下的阅读时长估算公式（→ `lib/lecture/timing.ts`）—— 原样搬回，本就是零依赖的纯函数。
 
-## 提炼重建（技术方案来自 OpenMAIC，代码全新或大幅改写）
+## 提炼重建（技术方案来自原版，代码全新或大幅改写）
 
-- **判题引擎**（`lib/code-judge/*` + `public/pyodide-worker.js`，Phase 0-7）：OpenMAIC 原方案是"LLM 现场生成整份自包含 HTML"，不确定性，不适合判题。改为 LLM 只产出结构化题目数据，执行与判定走写死的确定性代码，执行环境是 Web Worker（`worker.terminate()` 是浏览器里唯一能可靠掐断死循环的手段）。
-- **课堂动作执行器**（`lib/lecture/action-engine.ts`，R1）：OpenMAIC 原版 `lib/action/engine.ts`（835 行）直接读写应用级 Zustand 全局单例（`useCanvasStore`/`useWhiteboardHistoryStore`/一个"当前课堂"专用的 `stageAPI`），假设全局只有一间"教室"。本产品需要学生演示、教师演示两份独立数据可能同时存在，于是改成一个吃 `LectureActionHost`（一组普通回调）的类，宿主是单个 `LecturePlayer` 实例自己的 React state——同一套 20 种 `Action` 执行语义（spotlight/laser/wb_*/widget_*），但不再假设唯一全局教室。`speech` 动作永不接 TTS，只设置字幕文字，配阅读时长估算做自动推进。`discussion` 动作类型保留（维持 `@openmaic/dsl` 契约完整），但不实现执行——生成管线也从不产出这个类型。
-- **播放状态机**（`lib/lecture/playback-engine.ts`，R1）：参考 OpenMAIC 原版 `lib/playback/engine.ts`（899 行，耦合 TTS 音频同步和 `discussion` 实时切多 agent）的"当前 scene 索引/当前 action 索引/播放状态"形状，重新写一份更小的（约 130 行），去掉音频同步和多 agent 分支。
-- **播放器 UI**（`components/lecture/LecturePlayer.tsx`，R1/R3）：不是照搬 OpenMAIC 原版 1679 行的 `PlaybackChromeRoot`（单体大组件），而是新写一个精简版：`<SlideCanvas>` + 播放控制条 + 字幕卡片 + 白板叠层（复用同一个 `SlideCanvas` 渲染一张"空白 Slide"）；`interactive` 类型场景改渲染沙箱 iframe。
-- **Ultra Interaction 宿主**（R3）：OpenMAIC 原版 `InteractiveIframeHost.tsx` 是一套 portal + 池化机制，专门解决"教室级 Pro 编辑模式切换时 iframe 不能被卸载重建"的问题——本产品没有这个编辑模式，改成每个互动场景直接内联一个 iframe，简化掉整套 portal/池化/keep-alive 逻辑，只保留安全相关的部分（sandbox 属性不带 `allow-same-origin`、postMessage 通信协议）。
-- **生成管线**（`lib/lecture/generation/*`，R4）：不是照搬 OpenMAIC 原版 `lib/generation/scene-generator.ts`（1916 行，覆盖 slide/quiz/interactive/pbl 四种 outline 分支的完整两阶段管线），而是新写一套裁剪版：LLM 不直接产出完整的 `Scene`/`PPTElement`/`Action`（字段太多、多是常量/渲染细节），而是产出一个更窄的简化结构，由 `assemble.ts` 确定性展开——与判题引擎"模型只出数据，执行走定死代码"是同一个思路。
+- **判题引擎**（`lib/code-judge/*` + `public/pyodide-worker.js`，Phase 0-7）：原方案是"LLM 现场生成整份自包含 HTML"，不确定性，不适合判题。改为 LLM 只产出结构化题目数据，执行与判定走写死的确定性代码，执行环境是 Web Worker（`worker.terminate()` 是浏览器里唯一能可靠掐断死循环的手段）。
+- **课堂动作执行器**（`lib/lecture/action-engine.ts`，R1）：原版 `lib/action/engine.ts`（835 行）直接读写应用级 Zustand 全局单例（`useCanvasStore`/`useWhiteboardHistoryStore`/一个"当前课堂"专用的 `stageAPI`），假设全局只有一间"教室"。本产品需要学生演示、教师演示两份独立数据可能同时存在，于是改成一个吃 `LectureActionHost`（一组普通回调）的类，宿主是单个 `LecturePlayer` 实例自己的 React state——同一套 20 种 `Action` 执行语义（spotlight/laser/wb_*/widget_*），但不再假设唯一全局教室。`speech` 动作永不接 TTS，只设置字幕文字，配阅读时长估算做自动推进。`discussion` 动作类型保留（维持 `@openmaic/dsl` 契约完整），但不实现执行——生成管线也从不产出这个类型。
+- **播放状态机**（`lib/lecture/playback-engine.ts`，R1）：参考原版 `lib/playback/engine.ts`（899 行，耦合 TTS 音频同步和 `discussion` 实时切多 agent）的"当前 scene 索引/当前 action 索引/播放状态"形状，重新写一份更小的（约 130 行），去掉音频同步和多 agent 分支。
+- **播放器 UI**（`components/lecture/LecturePlayer.tsx`，R1/R3）：不是照搬原版 1679 行的 `PlaybackChromeRoot`（单体大组件），而是新写一个精简版：`<SlideCanvas>` + 播放控制条 + 字幕卡片 + 白板叠层（复用同一个 `SlideCanvas` 渲染一张"空白 Slide"）；`interactive` 类型场景改渲染沙箱 iframe。
+- **Ultra Interaction 宿主**（R3）：原版 `InteractiveIframeHost.tsx` 是一套 portal + 池化机制，专门解决"教室级 Pro 编辑模式切换时 iframe 不能被卸载重建"的问题——本产品没有这个编辑模式，改成每个互动场景直接内联一个 iframe，简化掉整套 portal/池化/keep-alive 逻辑，只保留安全相关的部分（sandbox 属性不带 `allow-same-origin`、postMessage 通信协议）。
+- **生成管线**（`lib/lecture/generation/*`，R4）：不是照搬原版 `lib/generation/scene-generator.ts`（1916 行，覆盖 slide/quiz/interactive/pbl 四种 outline 分支的完整两阶段管线），而是新写一套裁剪版：LLM 不直接产出完整的 `Scene`/`PPTElement`/`Action`（字段太多、多是常量/渲染细节），而是产出一个更窄的简化结构，由 `assemble.ts` 确定性展开——与判题引擎"模型只出数据，执行走定死代码"是同一个思路。
 
 ## 新写
 
@@ -104,7 +104,7 @@ Phase 0-7 把讲解内容做成了纯 markdown 文本块滚动页面。用户看
 ## 已知缺口
 
 1. **判题只支持 Python**：`CodeConfig.language` 已收窄为字面量 `'python'`。
-2. ~~幻灯片文字仍不可编辑~~ —— **P2 已修**：`KnowledgePointPage`「讲解」模块的编辑标签页现在按 `studentLecture.scenes.length` 二选一——有讲解演示时渲染 `SlideTextEditor`（编辑真实的幻灯片文字元素 + 形状文字 + 旁白，见 `components/knowledge/SlideTextEditor.tsx`），没有时才回退到 `ExplanationBlocksEditor`，两者严格互斥，与渲染路径判据同一条件。已在浏览器里验证：编辑幻灯片文字 → 保存并发布 → 刷新学生页面确实看到改动。OpenMAIC 原版 `components/edit/` 那一整套 Pro 编辑模式仍未恢复，也不打算恢复。
+2. ~~幻灯片文字仍不可编辑~~ —— **P2 已修**：`KnowledgePointPage`「讲解」模块的编辑标签页现在按 `studentLecture.scenes.length` 二选一——有讲解演示时渲染 `SlideTextEditor`（编辑真实的幻灯片文字元素 + 形状文字 + 旁白，见 `components/knowledge/SlideTextEditor.tsx`），没有时才回退到 `ExplanationBlocksEditor`，两者严格互斥，与渲染路径判据同一条件。已在浏览器里验证：编辑幻灯片文字 → 保存并发布 → 刷新学生页面确实看到改动。原版 `components/edit/` 那一整套 Pro 编辑模式仍未恢复，也不打算恢复。
 3. ~~已发布的知识点还不能在界面上重新打开编辑，也没有生成前的 id 查重~~ —— **P2 已修**：新增 `/teach/points`（`listKnowledgePointRecords` 已就绪，只是没有页面消费），列出全部草稿/已发布/已归档知识点；点「编辑」跳到 `/teach?editId=<id>`，服务端用 `getKnowledgePointRecord` 解析出文档与 `version`；`/api/kp/publish` 按请求体是否带 `expectedVersion` 分流到 `createKnowledgePoint`（首次发布，id 冲突是真 409）或 `updateKnowledgePoint`（重新编辑，乐观锁，版本冲突 409），彻底取代了原来那个不检查版本的静默 upsert。`/api/kp/generate` 现在也会在返回草稿前用 `knowledgePointExists` 查重并自动加数字后缀（`stack-queue` → `stack-queue-2`），教师端会看到一行提示；防的是同一个话题被重新生成两次、或两个话题翻译成同一个 slug 时，旧的静默 upsert 会不声不响覆盖掉一个无关的已发布知识点。同时补了 `/api/kp/archive`（归档/恢复，复用早已存在但从未接线的 store 函数）。
 4. ~~生成仍是一次 2.5–5 分钟的阻塞请求：`kp-author` → 并行 `student-lecture`/`teacher-lecture` → 视情况再加一次互动组件生成，实测 3–5 次真实 LLM 调用。`/teach` 只有一个「生成中…」状态，没有分阶段进度、不能取消、刷新即断~~ —— **P3 已修**：`/api/kp/generate` 任务化。POST 现在只做一件事——建一行 `generation_tasks` 并立即返回 `taskId`；真正的管线（`lib/generation/run-task.ts`，从原路由整体搬出）在这次请求的响应发出之后仍继续跑（部署形态是单一常驻 Node 进程而不是 serverless，一个没有被 await 的 promise 可以跑到自然结束）。`/teach` 轮询 `GET ?taskId=` 显示当前阶段（"正在生成讲解结构…"/"正在生成讲解演示…"），并把 `taskId` 同步进 URL——刷新页面或用别人发来的链接都能通过 `initialTaskId` 接着看同一个任务，这就是「刷新即断」真正被修掉的地方。`kp-author` 一结束就把结果落库（`savePartialResult`）——这是「阶段性落库」：讲解演示那一步再慢或被取消，已经生成的讲解结构、概念检查、编程练习都不会丢。取消是 `DELETE ?taskId=`：数据库状态是唯一权威判据（每个阶段边界都读一次，不依赖某次调用是否抛错），配合一个进程内的 `AbortController` 注册表尽量让正在进行的那次调用提前中断而不是干等它自己结束。已用真实浏览器 + 真实 Kimi 账号验证过整条链路（含刷新恢复、取消、真实的失败态）。~~`callLLM` 的重试参数六个调用点全传 `undefined`，所以 zod 校验一失败就整轮作废~~ —— **P3 已修**：`callLLM` 的 `validate()` 现在可以返回一个字符串而不只是布尔值，返回的字符串会被当作纠错反馈拼进下一次重试的 prompt（而不是拿同一个 prompt 赌模型这次运气好）。`zodRetryValidate`（`lib/ai/schema-retry.ts`）把这套机制包成一行调用给任意 zod schema 用；六个调用点（`kp-author`、`student-lecture`、`teacher-lecture`、widget 内容生成、`exercise-explain`、`exercise-solution`）都接上了 `retries: 1` + 对应的校验反馈。
 5. **幻灯片生成的元素类型只覆盖 text/shape 两种**：`@openmaic/renderer`/`ActionEngine` 本身支持 image/line/chart/table/latex/video/code 等全部 PPTElement 类型（白板动作也支持这些），但生成提示词目前只教模型用 text/shape——这是为了控制生成复杂度和校验面做的 v1 范围收窄，不是渲染能力的缺口。~~同理，19 种课堂动作里生成端只产出 7 种~~ —— **P4 部分修复**：生成端动作从 7 种扩到 10 种，新增 `wb_draw_line`/`wb_clear`/`wb_delete`——三者和已有的 `wb_draw_text`/`wb_draw_shape` 是同一族"白板画/擦"动作，`action-engine.ts` 早就能执行，只是生成侧从没教模型用过。`wb_draw_line` 的 `elementId` 在生成层收窄成必填（DSL 本身是可选），这样 `wb_delete` 才总有东西可引用。`student-lecture`/`teacher-lecture` 两份提示词都补了对应说明和示例。剩下没做的（`wb_draw_chart`/`wb_draw_latex`/`wb_draw_table`/`wb_draw_code`/`wb_edit_code`，参数明显更复杂；`discussion`/`play_video` 架构上不适用——分别需要多智能体和真实视频素材，产品都没有）留给以后。这一批新增没有真实 LLM 验证过生成质量（Kimi 账号余额不足），只验证了 schema 校验与 assemble.ts 展开的正确性（`tests/lecture/action-coverage.test.ts`）。

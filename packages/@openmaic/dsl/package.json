@@ -1,7 +1,7 @@
 {
   "name": "@openmaic/dsl",
   "version": "0.5.0",
-  "description": "The MAIC slide DSL: the pure, dependency-free contract (types + JSON Schema + validators + version/migration helpers) that @openmaic/renderer and @openmaic/importer both depend on.",
+  "description": "The slide DSL: the pure, dependency-free contract (types + JSON Schema + validators + version/migration helpers) that @openmaic/renderer depends on.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -39,7 +39,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/THU-MAIC/OpenMAIC",
+    "url": "https://github.com/hanx-777/magic",
     "directory": "packages/@openmaic/dsl"
   },
   "publishConfig": {

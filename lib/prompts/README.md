@@ -48,7 +48,7 @@ Conditional blocks read from the same `variables` record passed to
 
 - **Placeholder names use `camelCase`.** Example: `{{agentName}}`, `{{stateContext}}`.
 - **Template IDs use `kebab-case`.** Example: `kp-author`, `student-lecture`.
-- Some inherited OpenMAIC templates use legacy `snake_case` placeholders.
+- Some inherited templates use legacy `snake_case` placeholders.
   That predates the camelCase convention; don't imitate it in new templates.
 
 ## Adding a new prompt

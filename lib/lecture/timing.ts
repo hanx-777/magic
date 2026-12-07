@@ -1,10 +1,10 @@
 /**
  * Timing spec for lecture playback — durations for fire-and-forget effects,
  * whiteboard actions, widget interactions, and the no-audio narration
- * estimate. Pulled verbatim from OpenMAIC's `lib/choreography/timing.ts`
- * (pristine copy at /Users/lxw/Documents/STEMotion/OpenMAIC); that file
- * documents these numbers as "behavior-defining" and host-agnostic (no
- * React/DOM dependency), which is exactly what a scoped lecture engine needs.
+ * estimate. Pulled verbatim from the original `lib/choreography/timing.ts`;
+ * that file documents these numbers as "behavior-defining" and host-agnostic
+ * (no React/DOM dependency), which is exactly what a scoped lecture engine
+ * needs.
  */
 
 // ==================== Effect / scene timing ====================

@@ -3,7 +3,7 @@ import type { WidgetConfig, WidgetType } from '@/lib/types/widgets';
 
 /**
  * An Ultra Interaction scene: the whole scene IS one widget, not a slide
- * with a widget embedded in it. Mirrors OpenMAIC's original
+ * with a widget embedded in it. Mirrors the original
  * `lib/types/stage.ts` `InteractiveContent` shape — `@openmaic/dsl`'s
  * `SceneContent` deliberately only owns `slide`/`quiz` (see stage.ts), so
  * app-specific content kinds like this one are defined at the app layer and

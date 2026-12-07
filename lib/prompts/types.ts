@@ -19,7 +19,7 @@ export type PromptId =
   | "exercise-solution";
 
 /**
- * Snippet identifier — no fixed catalog anymore (the OpenMAIC-era snippets
+ * Snippet identifier — no fixed catalog anymore (the earlier snippets
  * were all for deleted classroom-generation prompts); reusable but freeform.
  */
 export type SnippetId = string;

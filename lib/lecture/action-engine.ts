@@ -1,7 +1,7 @@
 /**
  * LectureActionEngine — executes @openmaic/dsl's `Action` union against a
  * single lecture's local state, driving the same spotlight/laser/whiteboard/
- * widget interaction vocabulary OpenMAIC's original `lib/action/engine.ts`
+ * widget interaction vocabulary the original `lib/action/engine.ts`
  * did.
  *
  * Two deliberate departures from the original:

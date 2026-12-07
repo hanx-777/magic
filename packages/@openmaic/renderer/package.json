@@ -1,7 +1,7 @@
 {
   "name": "@openmaic/renderer",
   "version": "0.0.3",
-  "description": "React component for rendering PPTist-style Slide JSON, extracted from OpenMAIC.",
+  "description": "React component for rendering PPTist-style Slide JSON.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -49,7 +49,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/THU-MAIC/OpenMAIC",
+    "url": "https://github.com/hanx-777/magic",
     "directory": "packages/@openmaic/renderer"
   },
   "publishConfig": {

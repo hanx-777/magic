@@ -1,7 +1,7 @@
 {
   "name": "@openmaic/storage",
   "version": "0.1.6",
-  "description": "The MAIC pluggable persistence layer: document / runtime / KV / asset primitives with browser and HTTP backends, depending only on @openmaic/dsl.",
+  "description": "A pluggable persistence layer: document / runtime / KV / asset primitives with browser and HTTP backends, depending only on @openmaic/dsl.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -65,7 +65,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/THU-MAIC/OpenMAIC",
+    "url": "https://github.com/hanx-777/magic",
     "directory": "packages/@openmaic/storage"
   },
   "publishConfig": {

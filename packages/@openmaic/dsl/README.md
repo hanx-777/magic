@@ -316,6 +316,5 @@ pnpm --filter @openmaic/dsl test
 
 ## License
 
-MIT, matching the rest of the family (`@openmaic/dsl`, `@openmaic/importer`,
-`@openmaic/renderer`) and the OpenMAIC root, so the license policy is uniform
-across the SDK.
+MIT, matching the rest of the family (`@openmaic/dsl`, `@openmaic/renderer`)
+and the project root, so the license policy is uniform across the SDK.

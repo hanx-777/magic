@@ -12,7 +12,7 @@ import {
 
 /**
  * Native React rendering of DiagramConfig — deliberately not LLM-generated
- * HTML in a sandboxed iframe (OpenMAIC's original diagram-content design).
+ * HTML in a sandboxed iframe.
  * The LLM only ever produces the node/edge data; layout and rendering are
  * fixed code, so the visualization inherits the app's theme and never
  * varies in quality between requests.

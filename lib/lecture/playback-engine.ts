@@ -2,7 +2,7 @@
  * LecturePlaybackEngine — a small state machine over a linear `Scene[]`
  * lecture deck: which scene is showing, which action within it has run, and
  * whether playback is advancing on its own or paused. Modeled on the shape
- * of OpenMAIC's original `lib/playback/engine.ts` (scene index / action index
+ * of the original `lib/playback/engine.ts` (scene index / action index
  * / status). Speech actions may wait for a persisted TTS asset, while the
  * `discussion` live-chat escape hatch remains unsupported here.
  */

@@ -6,7 +6,7 @@ import type { AssessmentTag } from "@/lib/knowledge/types";
  * `diagram` (explanation visualization) and `code` (the programming
  * exercise, judged deterministically — see lib/code-judge/) are MAGIC's own
  * additions/narrowings. The other four — `simulation`/`game`/
- * `visualization3d`/`procedural-skill` — are OpenMAIC's original Ultra
+ * `visualization3d`/`procedural-skill` — are the original Ultra
  * Interaction widget types, restored verbatim (interactive lecture scenes,
  * see lib/lecture/): each renders as one LLM-generated self-contained HTML
  * page in a sandboxed iframe, not a fixed rendering scaffold like `diagram`

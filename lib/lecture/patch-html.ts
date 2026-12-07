@@ -1,6 +1,6 @@
 /**
  * Patches an Ultra Interaction widget's self-contained HTML page before it's
- * dropped into a sandboxed `srcDoc` iframe. Pulled verbatim from OpenMAIC's
+ * dropped into a sandboxed `srcDoc` iframe. Pulled verbatim from the original
  * `lib/utils/iframe.ts` — pure string manipulation, no React/DOM dependency,
  * nothing about it needed adapting.
  */
