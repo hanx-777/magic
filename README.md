@@ -1,4 +1,12 @@
+<div align="center">
+  <img src="./docs/assets/magic-hero.svg" alt="MAGIC — Verifiable AI Agent Platform for CS Education" width="100%" />
+</div>
+
+<br />
+
 # MAGIC — 面向编程教育的可验证智能体平台
+
+> **English Overview:** **MAGIC** is a verifiable AI teaching & learning platform built for *Data Structures & Algorithms* courses (Next.js 16, React 19, TypeScript). Student Python submissions run deterministically inside an isolated browser **Pyodide WebAssembly** sandbox (`AC/WA/RE/TLE`) with concept-level error attribution; teacher generation runs as resumable background tasks backed by **SQLite FTS5 + BM25 RAG** citation validation (`[S#]` / `[E#]`).
 
 > 面向《数据结构与算法》课程的 AI 教学与学习平台：**代码提交经由浏览器沙箱确定性执行验证，知识点讲解附带可追溯的检索证据，长耗时 Agent 任务支持阶段落库与断点恢复。**
 

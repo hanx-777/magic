@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="230" viewBox="0 0 960 230" fill="none">
+<defs><linearGradient id="g" x1="0" y1="0" x2="960" y2="230" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F6F2EA"/><stop offset="1" stop-color="#F0D8CB"/></linearGradient>
+<pattern id="d" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#D6CEC0" opacity="0.7"/></pattern></defs>
+<rect x="1" y="1" width="958" height="228" rx="18" fill="url(#g)" stroke="#DDD4C5" stroke-width="1.4"/>
+<rect x="1" y="1" width="958" height="228" rx="18" fill="url(#d)"/>
+<path d="M0 206 C 160 184, 300 226, 460 208 S 760 184, 960 206 L960 230 L0 230 Z" fill="#C96442" fill-opacity="0.18"/>
+<rect x="40" y="34" width="4" height="18" rx="2" fill="#C96442"/>
+<text x="54" y="48" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#B85335" letter-spacing="1.4">VERIFIABLE AI4EDUCATION AGENT</text>
+<text x="40" y="96" font-family="Georgia, 'Times New Roman', 'Songti SC', serif" font-size="38" font-weight="700" fill="#1F1D1A">MAGIC</text>
+<text x="40" y="126" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="15" font-weight="500" fill="#575046">面向《数据结构与算法》课程的可验证智能体教学平台</text>
+<text x="40" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="13" fill="#786F64">Deterministic Pyodide WASM judge · Citation-grounded SQLite FTS5 RAG</text>
+<rect x="40" y="176" width="115" height="26" rx="13" fill="#FAF7F2" stroke="#DDD4C5"/><text x="97" y="193" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#3B3530">Pyodide WASM</text><rect x="164.8" y="176" width="130" height="26" rx="13" fill="#FAF7F2" stroke="#DDD4C5"/><text x="230" y="193" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#3B3530">FTS5 [S#]/[E#]</text><rect x="304.40000000000003" y="176" width="100" height="26" rx="13" fill="#FAF7F2" stroke="#DDD4C5"/><text x="354" y="193" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#3B3530">108 Vitest</text><rect x="414.40000000000003" y="176" width="63" height="26" rx="13" fill="#FAF7F2" stroke="#DDD4C5"/><text x="446" y="193" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#3B3530">4 E2E</text>
+<rect x="690" y="36" width="230" height="128" rx="14" fill="#FAF7F2" stroke="#DDD4C5"/>
+<text x="708" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#B85335" letter-spacing="1.2">CLOSED LOOP</text>
+<rect x="708" y="72" width="194" height="24" rx="7" fill="#211E1B"/><text x="720" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="12" fill="#F6F2EA">1  /teach  async draft</text>
+<rect x="708" y="102" width="194" height="24" rx="7" fill="#C96442"/><text x="720" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="12" fill="#FAF7F2">2  /learn  WASM judge</text>
+<rect x="708" y="132" width="194" height="24" rx="7" fill="#EFE9DD" stroke="#DDD4C5"/><text x="720" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="12" fill="#3B3530">3  attribution + mastery</text>
+</svg>
